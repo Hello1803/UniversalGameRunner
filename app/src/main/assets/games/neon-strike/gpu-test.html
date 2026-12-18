@@ -1,0 +1,155 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+    <title>GPU Capability Test</title>
+
+    <style>
+        body {
+            background: #0b1020;
+            color: white;
+            font-family: monospace;
+            padding: 16px;
+        }
+
+        h2 {
+            color: #00d4ff;
+        }
+
+        .result {
+            background: #172033;
+            padding: 12px;
+            margin: 8px 0;
+            border-radius: 8px;
+            overflow-wrap: anywhere;
+        }
+
+        .pass {
+            color: #00ff99;
+        }
+
+        .fail {
+            color: #ff5555;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h2>Universal Game Runner</h2>
+    <h3>GPU Capability Test</h3>
+
+    <div id="results"></div>
+
+    <script>
+        const results = document.getElementById("results");
+
+        function show(name, value, status = "") {
+            const div = document.createElement("div");
+            div.className = "result " + status;
+            div.textContent = name + ": " + value;
+            results.appendChild(div);
+        }
+
+        // Check WebGL 1
+        const gl1 = document.createElement("canvas")
+            .getContext("webgl");
+
+        // Check WebGL 2
+        const gl2 = document.createElement("canvas")
+            .getContext("webgl2");
+
+        show(
+            "WebGL 1",
+            gl1 ? "Supported" : "Not supported",
+            gl1 ? "pass" : "fail"
+        );
+
+        show(
+            "WebGL 2",
+            gl2 ? "Supported" : "Not supported",
+            gl2 ? "pass" : "fail"
+        );
+
+        const gl = gl2 || gl1;
+
+        if (gl) {
+            const debugInfo = gl.getExtension(
+                "WEBGL_debug_renderer_info"
+            );
+
+            show("WebGL Version",
+                gl.getParameter(gl.VERSION));
+
+            show("GPU Vendor", debugInfo
+                ? gl.getParameter(
+                    debugInfo.UNMASKED_VENDOR_WEBGL
+                )
+                : "Unavailable");
+
+            show("GPU Renderer", debugInfo
+                ? gl.getParameter(
+                    debugInfo.UNMASKED_RENDERER_WEBGL
+                )
+                : "Unavailable");
+
+            show("Max Texture Size",
+                gl.getParameter(gl.MAX_TEXTURE_SIZE));
+
+            show("Max Cube Map Size",
+                gl.getParameter(
+                    gl.MAX_CUBE_MAP_TEXTURE_SIZE
+                ));
+
+            show("Max Vertex Attributes",
+                gl.getParameter(gl.MAX_VERTEX_ATTRIBS));
+
+            show("Max Texture Units",
+                gl.getParameter(
+                    gl.MAX_TEXTURE_IMAGE_UNITS
+                ));
+
+            show("Max Renderbuffer Size",
+                gl.getParameter(
+                    gl.MAX_RENDERBUFFER_SIZE
+                ));
+        }
+
+        show("Screen Width", screen.width);
+        show("Screen Height", screen.height);
+        show("Pixel Ratio", window.devicePixelRatio);
+        show("CPU Threads",
+            navigator.hardwareConcurrency || "Unknown");
+
+        show("WebGPU API",
+            navigator.gpu ? "Available" : "Unavailable");
+
+        show("WebAssembly",
+            typeof WebAssembly !== "undefined"
+                ? "Available" : "Unavailable");
+
+        show("Web Workers",
+            typeof Worker !== "undefined"
+                ? "Available" : "Unavailable");
+    </script>
+
+    <script type="module">
+        import("./libs/three.module.js")
+            .then(THREE => {
+                show(
+                    "Three.js",
+                    "Loaded successfully (r" +
+                    THREE.REVISION + ")",
+                    "pass"
+                );
+            })
+            .catch(error => {
+                show("Three.js", error.message, "fail");
+            });
+    </script>
+
+</body>
+</html>

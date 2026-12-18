@@ -1,0 +1,4 @@
+# Optional: copy this file to local.properties and edit to match your own SDK.
+# Use forward slashes on Windows, or an absolute path on Linux/macOS.
+# Do not commit local.properties; it is ignored.
+sdk.dir=C:/path/to/Android/Sdk

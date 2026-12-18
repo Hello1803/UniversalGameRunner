@@ -1,0 +1,8 @@
+{
+  "name": "ZIP Runtime Check",
+  "version": "1.1",
+  "entry": "index.html",
+  "orientation": "auto",
+  "multiplayer": false,
+  "thumbnail": "assets/thumbnail.png"
+}

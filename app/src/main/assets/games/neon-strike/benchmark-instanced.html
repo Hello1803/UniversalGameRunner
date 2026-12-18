@@ -1,0 +1,363 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0">
+
+<title>Instanced 3D Benchmark</title>
+
+<style>
+    * {
+        box-sizing: border-box;
+    }
+
+    body {
+        margin: 0;
+        overflow: hidden;
+        background: #080b14;
+        color: white;
+        font-family: monospace;
+    }
+
+    canvas {
+        display: block;
+    }
+
+    #stats {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: rgba(0,0,0,0.85);
+        padding: 12px;
+        border-radius: 8px;
+        line-height: 1.6;
+        pointer-events: none;
+    }
+
+    #controls {
+        position: absolute;
+        bottom: 15px;
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    button {
+        background: #172b40;
+        color: white;
+        border: 1px solid #00d4ff;
+        padding: 12px;
+        border-radius: 6px;
+    }
+</style>
+</head>
+
+<body>
+
+<div id="stats">Initializing...</div>
+
+<div id="controls">
+    <button data-count="1000">1K</button>
+    <button data-count="5000">5K</button>
+    <button data-count="10000">10K</button>
+    <button data-count="25000">25K</button>
+    <button data-count="50000">50K</button>
+    <button data-count="100000">100K</button>
+    <button id="resolution">DPR: 1</button>
+    <button id="animation">Motion: ON</button>
+</div>
+
+<script type="module">
+
+import * as THREE from "./libs/three.module.js";
+
+// Scene
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x080b14);
+
+// Camera
+const camera = new THREE.PerspectiveCamera(
+    65,
+    innerWidth / innerHeight,
+    0.1,
+    200
+);
+
+camera.position.set(0, 20, 40);
+camera.lookAt(0, 0, 0);
+
+// Renderer
+const renderer = new THREE.WebGLRenderer({
+    antialias: false,
+    powerPreference: "high-performance"
+});
+
+let pixelRatio = 1;
+
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+
+document.body.appendChild(renderer.domElement);
+
+// Lighting
+scene.add(
+    new THREE.AmbientLight(0xffffff, 0.8)
+);
+
+const light = new THREE.DirectionalLight(
+    0xffffff, 2
+);
+
+light.position.set(10, 20, 10);
+scene.add(light);
+
+// Ground
+const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(100, 100),
+    new THREE.MeshStandardMaterial({
+        color: 0x152030
+    })
+);
+
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -1;
+scene.add(ground);
+
+// Shared geometry and material
+const geometry = new THREE.BoxGeometry(1, 1, 1);
+
+const material = new THREE.MeshStandardMaterial({
+    color: 0x00d4ff,
+    roughness: 0.6
+});
+
+// Reusable transformation object
+const dummy = new THREE.Object3D();
+
+let mesh = null;
+let objectCount = 0;
+let positions;
+let rotations;
+
+let animationEnabled = true;
+
+// Performance counters
+let frames = 0;
+let totalFrameTime = 0;
+let worstFrameTime = 0;
+let lastFrame = performance.now();
+let lastReport = lastFrame;
+
+function resetStats() {
+    frames = 0;
+    totalFrameTime = 0;
+    worstFrameTime = 0;
+    lastFrame = performance.now();
+    lastReport = lastFrame;
+}
+
+// Update all instance transformations
+function updateMatrices(delta) {
+
+    for (let i = 0; i < objectCount; i++) {
+
+        const j = i * 3;
+
+        rotations[j] += delta * 0.5;
+        rotations[j + 1] += delta * 0.8;
+
+        dummy.position.set(
+            positions[j],
+            positions[j + 1],
+            positions[j + 2]
+        );
+
+        dummy.rotation.set(
+            rotations[j],
+            rotations[j + 1],
+            rotations[j + 2]
+        );
+
+        dummy.updateMatrix();
+
+        mesh.setMatrixAt(i, dummy.matrix);
+    }
+
+    mesh.instanceMatrix.needsUpdate = true;
+}
+
+// Generate instanced objects
+function generateObjects(count) {
+
+    if (mesh) {
+        scene.remove(mesh);
+        mesh.dispose();
+    }
+
+    objectCount = count;
+
+    positions = new Float32Array(count * 3);
+    rotations = new Float32Array(count * 3);
+
+    mesh = new THREE.InstancedMesh(
+        geometry,
+        material,
+        count
+    );
+
+    mesh.instanceMatrix.setUsage(
+        THREE.DynamicDrawUsage
+    );
+
+    // Submit all instances for this benchmark
+    mesh.frustumCulled = false;
+
+    for (let i = 0; i < count; i++) {
+
+        const j = i * 3;
+
+        positions[j] =
+            (Math.random() - 0.5) * 45;
+
+        positions[j + 1] =
+            Math.random() * 8;
+
+        positions[j + 2] =
+            (Math.random() - 0.5) * 45;
+
+        rotations[j] =
+            Math.random() * Math.PI;
+
+        rotations[j + 1] =
+            Math.random() * Math.PI;
+
+        rotations[j + 2] = 0;
+    }
+
+    updateMatrices(0);
+
+    scene.add(mesh);
+
+    resetStats();
+}
+
+// Start with 1000 objects
+generateObjects(1000);
+
+// Object count controls
+document.querySelectorAll("[data-count]")
+    .forEach(button => {
+
+        button.onclick = () => {
+            generateObjects(
+                Number(button.dataset.count)
+            );
+        };
+
+    });
+
+// Resolution control
+document.getElementById("resolution").onclick =
+    function () {
+
+        pixelRatio = pixelRatio === 1
+            ? window.devicePixelRatio
+            : 1;
+
+        renderer.setPixelRatio(pixelRatio);
+        renderer.setSize(innerWidth, innerHeight);
+
+        this.textContent = "DPR: " + pixelRatio;
+
+        resetStats();
+    };
+
+// Animation control
+document.getElementById("animation").onclick =
+    function () {
+
+        animationEnabled = !animationEnabled;
+
+        this.textContent = animationEnabled
+            ? "Motion: ON"
+            : "Motion: OFF";
+
+        resetStats();
+    };
+
+// Animation loop
+function animate(now) {
+
+    requestAnimationFrame(animate);
+
+    const frameTime = now - lastFrame;
+    lastFrame = now;
+
+    frames++;
+    totalFrameTime += frameTime;
+
+    worstFrameTime = Math.max(
+        worstFrameTime,
+        frameTime
+    );
+
+    const delta = Math.min(
+        frameTime / 1000,
+        0.05
+    );
+
+    if (animationEnabled) {
+        updateMatrices(delta);
+    }
+
+    renderer.render(scene, camera);
+
+    if (now - lastReport >= 1000) {
+
+        const fps =
+            frames * 1000 / (now - lastReport);
+
+        const averageFrameTime =
+            totalFrameTime / frames;
+
+        document.getElementById("stats").innerHTML = `
+            Mode: INSTANCED <br>
+            FPS: ${fps.toFixed(1)} <br>
+            Frame: ${averageFrameTime.toFixed(2)} ms <br>
+            Worst Frame: ${worstFrameTime.toFixed(2)} ms <br>
+            Objects: ${objectCount} <br>
+            Triangles: ${renderer.info.render.triangles} <br>
+            Draw Calls: ${renderer.info.render.calls} <br>
+            Pixel Ratio: ${pixelRatio} <br>
+            Motion: ${animationEnabled ? "ON" : "OFF"} <br>
+            WebGL 2: ${renderer.capabilities.isWebGL2}
+        `;
+
+        frames = 0;
+        totalFrameTime = 0;
+        worstFrameTime = 0;
+        lastReport = now;
+    }
+}
+
+requestAnimationFrame(animate);
+
+// Resize handling
+window.addEventListener("resize", () => {
+
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(innerWidth, innerHeight);
+
+    resetStats();
+});
+
+</script>
+
+</body>
+</html>

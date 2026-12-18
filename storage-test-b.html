@@ -1,0 +1,39 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storage Test</title>
+</head>
+<body style="background:#101018;color:white;text-align:center">
+<h1>Storage Isolation Test</h1>
+
+<p id="origin"></p>
+
+<input id="value" placeholder="Enter a value">
+
+<button onclick="save()">Save</button>
+
+<p id="result"></p>
+
+<script>
+document.getElementById("origin").textContent =
+    location.origin;
+
+function show() {
+    document.getElementById("result").textContent =
+        localStorage.getItem("test") || "No saved data";
+}
+
+function save() {
+    localStorage.setItem(
+        "test",
+        document.getElementById("value").value
+    );
+
+    show();
+}
+
+show();
+</script>
+</body>
+</html>

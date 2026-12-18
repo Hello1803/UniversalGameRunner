@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0,
+          maximum-scale=1.0, user-scalable=no">
+
+    <title>Neon Strike 3D</title>
+
+    <link rel="stylesheet" href="./style.css">
+</head>
+
+<body>
+
+    <div id="game"></div>
+
+    <div id="hud">
+        <div id="left-stats">
+            <div id="health">Health: 100</div>
+            <div id="fps">FPS: 0</div>
+        </div>
+
+        <div id="right-stats">
+            <div id="score">Score: 0</div>
+            <div id="wave">Wave: 1</div>
+            <div id="ammo">Ammo: 30 / 120</div>
+        </div>
+    </div>
+
+    <div id="crosshair"></div>
+
+    <div id="look-area"></div>
+
+    <div id="joystick">
+        <div id="joystick-knob"></div>
+    </div>
+
+    <button id="fire">FIRE</button>
+    <button id="reload">RELOAD</button>
+
+    <div id="damage-overlay"></div>
+
+    <div id="menu">
+        <h1>NEON STRIKE</h1>
+        <p>3D Survival Arena</p>
+
+        <button id="start">PLAY</button>
+
+        <p class="instructions">
+            Left joystick: Move<br>
+            Right screen: Aim<br>
+            Fire button: Shoot
+        </p>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,50 @@
+/* Node-based SDK contract test; native Android APIs are mocked. */
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const source=fs.readFileSync('sdk/gamerunner-sdk.js','utf8');
+(async()=>{
+  const records=[],lanSent=[],saves=new Map();
+  const native={postMessage(raw){
+    const q=JSON.parse(raw);records.push(q);
+    let result;
+    if(q.op==='save'){saves.set(q.key,q.value);result=true;}
+    else if(q.op==='load')result={found:saves.has(q.key),value:saves.get(q.key)??null};
+    else if(q.op==='remove')result=saves.delete(q.key);
+    else if(q.op==='keys')result=Array.from(saves.keys());
+    else if(q.op==='haptic')result=true;
+    else result={apiVersion:1};
+    queueMicrotask(()=>native.onmessage({data:JSON.stringify({id:q.id,ok:true,result})}));
+  }};
+  const relay={postMessage(raw){lanSent.push(JSON.parse(raw));}};
+  const sandbox={window:{GameRunnerNative:native,GameRunnerLan:relay},TextEncoder,setTimeout,clearTimeout,console};
+  vm.runInNewContext(source,sandbox);
+  const sdk=sandbox.window.GameRunnerSDK;
+  assert(sdk.available);assert(sdk.lan.available);
+  assert.equal((await sdk.capabilities()).apiVersion,1);
+  assert(await sdk.save('score',{points:23}));
+  assert.equal((await sdk.load('score')).value.points,23);
+  assert(await sdk.save('nullable',null));
+  assert((await sdk.load('nullable')).found);
+  assert.equal((await sdk.keys()).length,2);
+  assert(await sdk.remove('score'));
+  assert(!(await sdk.load('score')).found);
+  assert(await sdk.haptic('tap'));
+  await assert.rejects(sdk.save('big','x'.repeat(40000)),/large/);
+  assert.equal(lanSent[0].op,'ready');
+  assert.equal(sdk.lan.send({kind:'test'}),false);
+  const seen=[];
+  const unsub=sdk.lan.subscribe(e=>seen.push(e));
+  relay.onmessage({data:JSON.stringify({type:'state',state:'connected',self:'host',players:2,host:true})});
+  assert(sdk.lan.send({kind:'test'}));
+  assert.equal(lanSent[1].data.kind,'test');
+  assert.equal(sdk.lan.send({value:'x'.repeat(17000)}),false);
+  relay.onmessage({data:JSON.stringify({type:'message',sender:'guest',data:{score:5}})});
+  assert.equal(seen.at(-1).data.score,5);
+  unsub();
+  relay.onmessage({data:JSON.stringify({type:'state',state:'reconnecting'})});
+  assert.equal(sdk.lan.send({kind:'test'}),false);
+  const offline={window:{},TextEncoder,setTimeout,clearTimeout,console};
+  vm.runInNewContext(source,offline);
+  assert(!offline.window.GameRunnerSDK.available);
+  await assert.rejects(offline.window.GameRunnerSDK.capabilities(),/unavailable/);
+  console.log('PASS: JS SDK requests, saves, haptics, quotas, LAN state/send/subscribe and unavailable fallback (mock bridge).');
+})().catch(e=>{console.error(e);process.exitCode=1;});

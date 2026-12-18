@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>3D Performance Benchmark</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #080b14;
+            color: white;
+            font-family: monospace;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #stats {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.8);
+            padding: 12px;
+            border-radius: 8px;
+            pointer-events: none;
+            line-height: 1.6;
+        }
+
+        #controls {
+            position: absolute;
+            bottom: 15px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            background: #172b40;
+            color: white;
+            border: 1px solid #00d4ff;
+            padding: 12px;
+            border-radius: 6px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div id="stats">Initializing...</div>
+
+<div id="controls">
+    <button data-count="2000">100</button>
+    <button data-count="5000">500</button>
+    <button data-count="8000">1000</button>
+    <button data-count="10000">2000</button>
+    <button id="resolution">DPR: 1</button>
+</div>
+
+<script type="module">
+
+import * as THREE from "./libs/three.module.js";
+
+// Scene
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x080b14);
+
+// Camera
+const camera = new THREE.PerspectiveCamera(
+    65,
+    innerWidth / innerHeight,
+    0.1,
+    200
+);
+
+camera.position.set(0, 20, 40);
+camera.lookAt(0, 0, 0);
+
+// Renderer
+const renderer = new THREE.WebGLRenderer({
+    antialias: false,
+    powerPreference: "high-performance"
+});
+
+let pixelRatio = 1;
+
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+
+document.body.appendChild(renderer.domElement);
+
+// Lighting
+const ambient = new THREE.AmbientLight(
+    0xffffff,
+    0.8
+);
+
+scene.add(ambient);
+
+const directional = new THREE.DirectionalLight(
+    0xffffff,
+    2
+);
+
+directional.position.set(10, 20, 10);
+
+scene.add(directional);
+
+// Ground
+const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(100, 100),
+    new THREE.MeshStandardMaterial({
+        color: 0x152030
+    })
+);
+
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -1;
+
+scene.add(ground);
+
+// Shared geometry and material
+const geometry = new THREE.BoxGeometry(1, 1, 1);
+
+const material = new THREE.MeshStandardMaterial({
+    color: 0x00d4ff,
+    roughness: 0.6
+});
+
+let objects = [];
+
+// Performance counters
+let frames = 0;
+let totalFrameTime = 0;
+let lastFrame = performance.now();
+let lastReport = lastFrame;
+
+// Generate objects
+function generateObjects(count) {
+
+    objects.forEach(object => scene.remove(object));
+
+    objects = [];
+
+    for (let i = 0; i < count; i++) {
+
+        const cube = new THREE.Mesh(
+            geometry,
+            material
+        );
+
+        cube.position.set(
+            (Math.random() - 0.5) * 45,
+            Math.random() * 8,
+            (Math.random() - 0.5) * 45
+        );
+
+        cube.rotation.set(
+            Math.random() * Math.PI,
+            Math.random() * Math.PI,
+            0
+        );
+
+        scene.add(cube);
+
+        objects.push(cube);
+    }
+
+    frames = 0;
+    totalFrameTime = 0;
+    lastFrame = performance.now();
+    lastReport = lastFrame;
+}
+
+generateObjects(100);
+
+// Object count controls
+document.querySelectorAll("[data-count]")
+    .forEach(button => {
+
+        button.onclick = () => {
+
+            generateObjects(
+                Number(button.dataset.count)
+            );
+        };
+    });
+
+// Resolution control
+document.getElementById("resolution").onclick =
+    function () {
+
+        pixelRatio = pixelRatio === 1
+            ? window.devicePixelRatio
+            : 1;
+
+        renderer.setPixelRatio(pixelRatio);
+
+        renderer.setSize(
+            innerWidth,
+            innerHeight
+        );
+
+        this.textContent = "DPR: " + pixelRatio;
+
+        frames = 0;
+        totalFrameTime = 0;
+        lastFrame = performance.now();
+        lastReport = lastFrame;
+    };
+
+// Animation
+function animate(now) {
+
+    requestAnimationFrame(animate);
+
+    const frameTime = now - lastFrame;
+
+    lastFrame = now;
+
+    frames++;
+    totalFrameTime += frameTime;
+
+    const delta = Math.min(frameTime / 1000, 0.05);
+
+    objects.forEach(cube => {
+
+        cube.rotation.x += delta * 0.5;
+        cube.rotation.y += delta * 0.8;
+
+    });
+
+    renderer.render(scene, camera);
+
+    if (now - lastReport >= 1000) {
+
+        const fps =
+            frames * 1000 / (now - lastReport);
+
+        const averageFrameTime =
+            totalFrameTime / frames;
+
+        document.getElementById("stats").innerHTML = `
+            FPS: ${fps.toFixed(1)} <br>
+            Frame: ${averageFrameTime.toFixed(2)} ms <br>
+            Objects: ${objects.length} <br>
+            Triangles: ${renderer.info.render.triangles} <br>
+            Draw Calls: ${renderer.info.render.calls} <br>
+            Pixel Ratio: ${pixelRatio} <br>
+            WebGL 2: ${renderer.capabilities.isWebGL2}
+        `;
+
+        frames = 0;
+        totalFrameTime = 0;
+        lastReport = now;
+    }
+}
+
+requestAnimationFrame(animate);
+
+// Resize handling
+window.addEventListener("resize", () => {
+
+    camera.aspect = innerWidth / innerHeight;
+
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(innerWidth, innerHeight);
+
+});
+
+</script>
+
+</body>
+</html>

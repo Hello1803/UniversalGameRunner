@@ -1,0 +1,30 @@
+# Android / Gradle generated output and IDE state
+.gradle/
+.kotlin/
+**/build/
+local.properties
+*.iml
+.idea/
+.vscode/
+test-out/
+
+# Signing material, credentials and machine-specific config
+*.jks
+*.keystore
+*.p12
+*.pfx
+key.properties
+keystore.properties
+.env
+.env.*
+!.env.example
+
+# APKs and bundles are generated locally; retain example source ZIPs and Gradle wrapper
+*.apk
+*.aab
+*.apks
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db

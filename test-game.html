@@ -1,0 +1,22 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+    <title>External Game Test</title>
+</head>
+<body style="background:#101018;color:white;text-align:center">
+    <h1>External Game Test</h1>
+    <h2 id="score">0</h2>
+    <button onclick="increment()">Tap Me</button>
+
+    <script>
+        let score = 0;
+
+        function increment() {
+            score++;
+            document.getElementById("score").textContent = score;
+        }
+    </script>
+</body>
+</html>

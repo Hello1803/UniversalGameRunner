@@ -1,0 +1,334 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width,
+          initial-scale=1.0,
+          maximum-scale=1.0,
+          user-scalable=no">
+
+    <title>Neon Dodge</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: #0b1020;
+            color: white;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+
+        #hud {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            line-height: 1.6;
+            pointer-events: none;
+        }
+
+        #menu {
+            position: absolute;
+            inset: 0;
+            background: #0b1020dd;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        h1 {
+            color: #42e8ff;
+        }
+
+        button {
+            padding: 15px 35px;
+            background: #42e8ff;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+    Score: <span id="score">0</span><br>
+    Best: <span id="best">0</span><br>
+    FPS: <span id="fps">0</span>
+</div>
+
+<div id="menu">
+    <h1>NEON DODGE</h1>
+    <p id="message">Drag to avoid obstacles</p>
+    <button id="start">PLAY</button>
+</div>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let width, height;
+let playerX = 0;
+let obstacles = [];
+let running = false;
+let score = 0;
+let spawnTimer = 0;
+let lastTime = 0;
+let audioContext;
+
+let best = Number(
+    localStorage.getItem("neonBest") || 0
+);
+
+document.getElementById("best").textContent = best;
+
+function resize() {
+
+    width = window.innerWidth;
+    height = window.innerHeight;
+
+    canvas.width = width;
+    canvas.height = height;
+
+    playerX = width / 2;
+}
+
+window.addEventListener("resize", resize);
+resize();
+
+function playSound(frequency, duration) {
+
+    if (!audioContext) return;
+
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+
+    oscillator.frequency.value = frequency;
+    oscillator.type = "triangle";
+
+    gain.gain.value = 0.08;
+
+    oscillator.start();
+
+    gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        audioContext.currentTime + duration
+    );
+
+    oscillator.stop(
+        audioContext.currentTime + duration
+    );
+}
+
+document.getElementById("start").onclick = async () => {
+
+    if (!audioContext) {
+        audioContext = new AudioContext();
+    }
+
+    await audioContext.resume();
+
+    obstacles = [];
+    score = 0;
+    spawnTimer = 0;
+    playerX = width / 2;
+    running = true;
+
+    document.getElementById("menu").style.display = "none";
+
+    playSound(600, 0.2);
+};
+
+function movePlayer(event) {
+
+    playerX = Math.max(
+        18,
+        Math.min(width - 18, event.clientX)
+    );
+}
+
+canvas.addEventListener("pointerdown", event => {
+
+    canvas.setPointerCapture(event.pointerId);
+
+    movePlayer(event);
+});
+
+canvas.addEventListener("pointermove", event => {
+
+    if (event.buttons) {
+        movePlayer(event);
+    }
+});
+
+function spawnObstacle() {
+
+    const size = 20 + Math.random() * 30;
+
+    obstacles.push({
+        x: Math.random() * (width - size),
+        y: -size,
+        size: size
+    });
+}
+
+function gameOver() {
+
+    running = false;
+
+    best = Math.max(best, Math.floor(score));
+
+    localStorage.setItem("neonBest", best);
+
+    document.getElementById("best").textContent = best;
+
+    document.getElementById("message").textContent =
+        "Game Over! Score: " + Math.floor(score);
+
+    document.getElementById("start").textContent =
+        "PLAY AGAIN";
+
+    document.getElementById("menu").style.display = "flex";
+
+    playSound(100, 0.4);
+}
+
+function update(dt) {
+
+    score += dt * 10;
+    spawnTimer += dt;
+
+    if (spawnTimer > 0.6) {
+
+        spawnObstacle();
+        spawnTimer = 0;
+    }
+
+    const speed = 150 + score * 0.8;
+
+    for (const obstacle of obstacles) {
+
+        obstacle.y += speed * dt;
+
+        if (
+            obstacle.y + obstacle.size > height - 85 &&
+            obstacle.y < height - 50 &&
+            obstacle.x < playerX + 15 &&
+            obstacle.x + obstacle.size > playerX - 15
+        ) {
+
+            gameOver();
+            break;
+        }
+    }
+
+    obstacles = obstacles.filter(
+        obstacle => obstacle.y < height
+    );
+
+    document.getElementById("score").textContent =
+        Math.floor(score);
+}
+
+function render() {
+
+    ctx.fillStyle = "#0b1020";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle = "#18243d";
+
+    for (let x = 0; x < width; x += 40) {
+
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+    }
+
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = "#42e8ff";
+    ctx.fillStyle = "#42e8ff";
+
+    ctx.beginPath();
+    ctx.moveTo(playerX, height - 85);
+    ctx.lineTo(playerX - 18, height - 50);
+    ctx.lineTo(playerX + 18, height - 50);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.shadowColor = "#ff487c";
+    ctx.fillStyle = "#ff487c";
+
+    for (const obstacle of obstacles) {
+
+        ctx.fillRect(
+            obstacle.x,
+            obstacle.y,
+            obstacle.size,
+            obstacle.size
+        );
+    }
+
+    ctx.shadowBlur = 0;
+}
+
+function gameLoop(time) {
+
+    const elapsed = (time - lastTime) / 1000;
+    const dt = Math.min(elapsed, 0.05);
+
+    lastTime = time;
+
+    if (running) {
+
+        update(dt);
+
+        document.getElementById("fps").textContent =
+            Math.round(1 / Math.max(elapsed, 0.001));
+    }
+
+    render();
+
+    requestAnimationFrame(gameLoop);
+}
+
+document.addEventListener("visibilitychange", () => {
+
+    if (document.hidden && audioContext) {
+        audioContext.suspend();
+    } else if (audioContext && running) {
+        audioContext.resume();
+    }
+});
+
+console.log("Neon Dodge initialized successfully");
+
+requestAnimationFrame(gameLoop);
+
+</script>
+
+</body>
+</html>

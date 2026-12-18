@@ -1,0 +1,165 @@
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    touch-action: none;
+}
+
+body {
+    margin: 0;
+    overflow: hidden;
+    background: #080b14;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+
+canvas {
+    display: block;
+}
+
+#game {
+    position: fixed;
+    inset: 0;
+}
+
+#hud {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    font-weight: bold;
+    line-height: 1.6;
+    text-shadow: 1px 2px 4px black;
+}
+
+#right-stats {
+    text-align: right;
+}
+
+#health {
+    color: #00ff99;
+}
+
+#crosshair {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 20px;
+    height: 20px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+#crosshair::before,
+#crosshair::after {
+    content: "";
+    position: absolute;
+    background: white;
+}
+
+#crosshair::before {
+    width: 20px;
+    height: 2px;
+    top: 9px;
+}
+
+#crosshair::after {
+    width: 2px;
+    height: 20px;
+    left: 9px;
+}
+
+#look-area {
+    position: fixed;
+    right: 0;
+    top: 0;
+    width: 65%;
+    height: 100%;
+}
+
+#joystick {
+    position: fixed;
+    bottom: 35px;
+    left: 30px;
+    width: 120px;
+    height: 120px;
+    border: 2px solid #ffffff55;
+    background: #ffffff15;
+    border-radius: 50%;
+}
+
+#joystick-knob {
+    position: absolute;
+    left: 35px;
+    top: 35px;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: #ffffff66;
+}
+
+button {
+    color: white;
+    font-weight: bold;
+    border: 1px solid #00d4ff;
+    background: #152638;
+    border-radius: 12px;
+    padding: 14px;
+}
+
+#fire {
+    position: fixed;
+    bottom: 60px;
+    right: 25px;
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    border-color: #ff4455;
+    background: #ff445544;
+}
+
+#reload {
+    position: fixed;
+    bottom: 20px;
+    right: 120px;
+    font-size: 12px;
+}
+
+#damage-overlay {
+    position: fixed;
+    inset: 0;
+    background: #ff000055;
+    opacity: 0;
+    pointer-events: none;
+}
+
+#menu {
+    position: fixed;
+    inset: 0;
+    background: #080b14e8;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+#menu h1 {
+    color: #00d4ff;
+    font-size: 42px;
+    margin: 0;
+}
+
+#start {
+    width: 180px;
+    font-size: 20px;
+    margin-top: 20px;
+}
+
+.instructions {
+    text-align: center;
+    color: #aaaaaa;
+    line-height: 1.8;
+}
