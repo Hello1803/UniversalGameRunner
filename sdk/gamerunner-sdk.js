@@ -28,12 +28,12 @@
       let raw;
       try {
         raw = JSON.stringify({id,op,...args});
-        if (new TextEncoder().encode(raw).length > 32768) throw new Error('SDK request is too large');
+        if (new TextEncoder().encode(raw).length > (op==='fileChunk'?180000:32768)) throw new Error('SDK request is too large');
       } catch (error) { reject(error); return; }
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error('Native SDK request timed out'));
-      }, 6000);
+      }, op==='fileFinish'?300000:6000);
       pending.set(id,{resolve,reject,timer});
       try { native.postMessage(raw); } catch(error) {
         clearTimeout(timer); pending.delete(id); reject(error);
@@ -72,7 +72,41 @@
       } catch (_) { return false; }
     }
   });
+  const pause = () => new Promise(resolve => setTimeout(resolve, 32));
+  let exporting = false;
+  async function write(name,blob,share) {
+    if(exporting) throw new Error('Export in progress');
+    if(!(blob instanceof Blob) || blob.size>33554432) throw new Error('Expected Blob up to 32 MiB');
+    exporting=true;
+    try {
+      await request('fileBegin',{name,size:blob.size});
+      for(let offset=0;;offset+=131072) {
+        const bytes=new Uint8Array(await blob.slice(offset,offset+131072).arrayBuffer());
+        let raw='';
+        for(let i=0;i<bytes.length;i+=8192) raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+        await request('fileChunk',{offset,data:btoa(raw)});
+        if(offset+bytes.length>=blob.size) break;
+        await pause();
+      }
+      return await request('fileFinish',{share});
+    } finally { exporting=false; }
+  }
+  async function read(pack,path) {
+    let offset=0;
+    const parts=[];
+    for(;;) {
+      const chunk=await request('packRead',{pack,path,offset});
+      const bytes=Uint8Array.from(atob(chunk.data),c=>c.charCodeAt(0));
+      parts.push(bytes);
+      offset+=bytes.length;
+      if(offset===chunk.size) return new Blob(parts);
+      if(!bytes.length || offset>chunk.size) throw new Error('Invalid pack chunk');
+      await pause();
+    }
+  }
   window.GameRunnerSDK = Object.freeze({
+    files:Object.freeze({save:(name,blob)=>write(name,blob,false),share:(name,blob)=>write(name,blob,true)}),
+    packs:Object.freeze({list:()=>request('packList'),read,json:async (id,path)=>JSON.parse(await (await read(id,path)).text())}),
     version:1, available,
     capabilities:() => request('capabilities'),
     save:(key,value) => request('save',{key,value}),

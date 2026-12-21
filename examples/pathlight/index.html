@@ -1,0 +1,43 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:8vw auto;width:min(88vw,56vh);background:#121125;color:#faf7ff;font:16px system-ui;--light:#fac16a}
+h1{letter-spacing:-1px}main{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+button{border:0;border-radius:12px;font:bold 18px system-ui;padding:12px;color:white;background:#373453;touch-action:manipulation}
+main button{aspect-ratio:1;padding:0}button:disabled{background:#1f1d32}
+.active{background:var(--light);color:#141229;box-shadow:0 0 20px #ffffff25}p{line-height:1.5;color:#c4c1df}footer{margin-top:20px;display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<h1>Pathlight</h1><h2>Amber</h2><p>Tap a neighboring tile to reach the star. Move horizontally or vertically.</p>
+<main></main><p id="score"></p><footer><button id="reset">Restart</button></footer>
+<script src="gamerunner-sdk.js"></script>
+<script>
+const board=document.querySelector('main'),score=document.querySelector('#score');
+let grid,pos,count;
+function load(name,map){
+ if(!Array.isArray(map.rows)||map.rows.length!==5||!map.rows.every(r=>typeof r==='string'&&/^[SG.#]{5}$/.test(r)))throw Error('Invalid tiles');
+ const flat=map.rows.join('');
+ if(flat.split('G').length!==2||flat.split('S').length!==2||!/^#[\da-f]{6}$/i.test(map.color))throw Error('Invalid map');
+ document.querySelector('h2').textContent=name;document.body.style.setProperty('--light',map.color);
+ grid=flat;document.querySelector('#reset').onclick=resetLevel;resetLevel();
+}
+function resetLevel(){count=0;pos=grid.indexOf('S');draw()}
+function draw(){
+ board.replaceChildren();
+ score.textContent=(grid[pos]==='G'?'Finished in ':'')+count+' moves';
+ Array.from(grid).forEach((tile,i)=>{
+  const b=document.createElement('button');b.disabled=tile==='#';b.setAttribute('aria-label','Tile '+(i+1));
+  b.textContent=i===pos?'●':tile==='G'?'★':'';if(i===pos)b.className='active';
+  b.onclick=()=>{if(grid[pos]!=='G'&&Math.abs(pos%5-i%5)+Math.abs(Math.floor(pos/5)-Math.floor(i/5))===1){pos=i;count++;draw()}};
+  board.append(b);
+ });
+}
+const base={rows:['S.#..','#...#','..#..','.###.','..#.G'],color:'#fac16a'};
+function option(name,map){const b=document.createElement('button');b.textContent=name;b.onclick=()=>load(name,map);document.querySelector('footer').append(b)}
+load('Amber',base);option('Amber',base);
+(async()=>{
+ if(!GameRunnerSDK.available)return;
+ for(const p of await GameRunnerSDK.packs.list()){
+  try{const map=await GameRunnerSDK.packs.json(p.id,'map.json');load(p.name,map);option(p.name,map)}
+  catch(e){score.textContent='Skipped invalid level'}
+ }
+})().catch(e=>score.textContent=e.message);
+</script>

@@ -1,4 +1,6 @@
-# Universal Game Runner SDK v1 (Runner v0.7.0)
+# Universal Game Runner SDK v1 (Runner v0.8.0)
+
+See [file actions and pack API](../CHANGELOG-v0.8.md) for the new SDK v1 extensions.
 
 This SDK is an optional JavaScript helper for imported HTML/ZIP games. Ordinary
 browser games continue running unchanged. Native features require the Android

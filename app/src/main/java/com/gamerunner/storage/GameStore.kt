@@ -72,6 +72,7 @@ class GameStore(private val context: Context) {
 
     fun delete(id: String): Boolean {
         val removed = get(id).directory.deleteRecursively()
+        if (removed) File(context.filesDir,"packs/$id").deleteRecursively()
         if (removed) runCatching { com.gamerunner.sdk.SdkSaveStore.deleteGame(context, id) }
         return removed
     }

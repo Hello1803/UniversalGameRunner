@@ -1,11 +1,11 @@
 # Universal Game Runner — AI Game Development Guide
 
-**Target:** Universal Game Runner **v0.7.0** (Android)  
+**Target:** Universal Game Runner **v0.8.0** (Android)  
 **Game SDK:** JavaScript API v1  
 **Purpose:** Give this document to a coding AI before asking it to generate a game for the runner. It describes the existing implementation, not a proposed future platform.  
 **Platform scope:** Offline single-player games and opt-in local-network multiplayer; no internet game mode, cloud backend, accounts, matchmaking service, or native controller integration.
 
-> **For an AI generating a game:** Treat the compatibility rules and API contracts below as requirements. Produce a complete, playable, mobile-friendly, self-contained HTML or ZIP package. Do not invent native methods, assume internet access, or claim device testing that was not performed. A game does not require the SDK unless it needs the runner's native saves, haptics, device capabilities or LAN messaging.
+> **For an AI generating a game:** Treat the compatibility rules and API contracts below as requirements. Produce a complete, playable, mobile-friendly, self-contained HTML or ZIP package. Do not invent native methods, assume internet access, or claim device testing that was not performed. A game does not require the SDK unless it needs the runner's native saves, haptics, device capabilities file export, content packs or LAN messaging.
 
 ## 1. What the runner is
 
@@ -72,7 +72,7 @@ my-game.zip
 
 A single wrapper directory is accepted. Put the files directly at the ZIP root where possible, with an explicit manifest to avoid ambiguity. Paths inside the archive are case-sensitive on Android. Use forward slashes, safe filenames, and exact capitalization. Do not include absolute paths, traversal segments such as `..` in archive entry names, symlinks, duplicate ZIP paths, or an APK inside the package. Relative links such as `../assets/image.png` between valid files inside the package are allowed when they resolve within the game.
 
-The v0.7 importer tries the explicit manifest entry, then a root `index.html` or `index.htm`, then an unambiguous root HTML page or nested index/page. If several candidate pages are ambiguous, the import is rejected rather than guessing. A nested entry is supported; relative resource paths must still resolve correctly. Sibling asset directories are preserved. Use a root `game.json` with explicit entry to make behavior deterministic.
+The v0.8 importer tries the explicit manifest entry, then a root `index.html` or `index.htm`, then an unambiguous root HTML page or nested index/page. If several candidate pages are ambiguous, the import is rejected rather than guessing. A nested entry is supported; relative resource paths must still resolve correctly. Sibling asset directories are preserved. Use a root `game.json` with explicit entry to make behavior deterministic.
 
 ### 3.3 Exact manifest schema
 
@@ -91,6 +91,7 @@ The v0.7 importer tries the explicit manifest entry, then a root `index.html` or
 
 | Field | Contract |
 | --- | --- |
+| `gameId` | Optional stable ID for data pack support, see section 7.1 |
 | `name` | Display name; importer trims and limits to 100 characters; fallback is the file name |
 | `version` | Game version string, maximum stored length 40 characters; not the runner version |
 | `entry` | Relative HTML/HTM file path inside the ZIP; use `index.html` normally |
@@ -203,17 +204,19 @@ UGR exposes a low-level native bridge for imported games on compatible WebViews.
 
 Native methods are asynchronous except the properties and the LAN methods noted above. Handle rejected promises. SDK requests time out after 6 seconds, may be rejected above 40 requests per second, and the helper limits pending requests to 16 and request size to 32,768 UTF-8 bytes. Treat these as ceilings, not a throughput target.
 
-The actual capability fields in v0.7.0 are:
+The actual capability fields in v0.8.0 are:
 
 ```json
 {
   "apiVersion": 1,
-  "runnerVersion": "0.7.0",
+  "runnerVersion": "0.8.0",
   "platform": "android",
   "androidApi": 33,
   "screenWidthDp": 360,
   "screenHeightDp": 780,
   "lan": false,
+  "fileExport": true,
+  "contentPacks": true,
   "nativeSaves": true,
   "haptics": true,
   "saveLimits": {
@@ -307,7 +310,7 @@ The runner supplies transport, not gameplay. It has **no** automatic multiplayer
 
 Set `"multiplayer": true` in the ZIP's root `game.json` and include/use the SDK helper.
 
-Both devices install a compatible runner (v0.7.0 recommended), import the exact same ZIP and connect to the same Wi-Fi network or hotspot with reachable private IPv4 addresses. Host opens the game → native LAN button → Host room. Guest opens the same game → LAN → Join room → Scan QR or paste the invitation. Discovery can locate nearby compatible rooms, but the private invitation is still required. Host and guest can minimize briefly to share an invitation; there is no persistent background server.
+Both devices install a compatible runner (v0.8.0 recommended), import the exact same ZIP and connect to the same Wi-Fi network or hotspot with reachable private IPv4 addresses. Host opens the game → native LAN button → Host room. Guest opens the same game → LAN → Join room → Scan QR or paste the invitation. Discovery can locate nearby compatible rooms, but the private invitation is still required. Host and guest can minimize briefly to share an invitation; there is no persistent background server.
 
 **Games must not try to create or scan QR invitations, enter IPs, open sockets, or implement another native host/join layer.** The credential must stay outside game JS. In-game text such as "Open the runner's LAN menu to host or join" is enough.
 
@@ -485,13 +488,86 @@ For reference, the project's shipped examples include:
 - `examples/sdk-lab.zip` — native SDK capability, save, haptic and LAN testing.
 - `examples/compat-clean.zip` and `examples/compat-warnings.zip` — known good nested import and intentional compatibility errors.
 
+## 7.1 Files and content packs in v0.8
+
+### Files and SDK
+
+An imported page can use a standard user-triggered HTML file input.
+The system document picker supports up to 32 files. MIME types are hints.
+Read the selected File objects with browser APIs. Cancellation returns no
+selection. No camera capture, directory grants or unrestricted storage.
+Selected files are shared with the currently running web app. Use trusted
+apps and select only files you intend them to read.
+
+```html
+<input type="file" accept="image/*" multiple>
+```
+
+For export, include the updated sdk/gamerunner-sdk.js. Use a button handler.
+Ordinary download links and showSaveFilePicker are not redirected.
+The new methods keep SDK version 1. Check capabilities on older runners.
+
+```js
+const sdk = window.GameRunnerSDK;
+if (sdk?.available && (await sdk.capabilities()).fileExport) {
+  const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+  await sdk.files.save("edit.png", png);
+  // For a separate Share button, call await sdk.files.share("edit.png", png).
+}
+```
+
+Handle rejected promises including cancellation. Save resolves after writing
+to the chosen document. Share resolves when Android launches the chooser.
+Shared copies use temporary cache storage. Export one Blob at a time up to
+32 MiB. Names start with an ASCII letter or digit and may include dots,
+underscores, spaces and hyphens up to 100 characters. MIME comes from the
+extension. Only fileChunk has a larger request limit (180000 UTF-8 bytes).
+The SDK transfers 128 KiB at a time. The final picker timeout is five minutes.
+Keep the app open. Large files may take seconds.
+
+### Data packs
+
+Declare a stable gameId such as pathlight in the ZIP game's root game.json.
+Each installation has a separate pack directory. A pack ZIP contains a root
+mod.json and one or more data files. Use the following example with map.json.
+
+```json
+{"id":"lagoon","name":"Lagoon","version":"1.0","type":"dlc","targetGame":"pathlight","compatibleGameVersion":"1.0"}
+```
+
+IDs match [a-z0-9][a-z0-9_-]{0,47}. Use mod or dlc. The target and version
+must match exactly. Pack names are 1–80 characters, versions 1–40. Manifest
+limit is 16 KiB. Existing ZIP limits apply (100 MiB compressed, 250 MiB
+expanded, 100 MiB per entry and 4096 entries). Up to 16 packs per installation.
+Allowed extensions are json, txt, png, jpg, jpeg, webp, gif, ogg, wav, mp3,
+glb, bin, mp4 and webm. Files are data only. Validate game-specific content,
+dimensions and sizes. Never evaluate text or load scripts from packs.
+
+```js
+if (sdk?.available && (await sdk.capabilities()).contentPacks) {
+  for (const pack of await sdk.packs.list()) {
+    const level = await sdk.packs.json(pack.id, "map.json");
+    // Validate the level before use. For binary files use
+    // await sdk.packs.read(pack.id, "assets/tile.png") to get a Blob.
+  }
+}
+```
+
+Only enabled compatible packs appear, sorted by ID. List entries include
+id, name, version and type. Read sequentially to stay within rate limits.
+The game defines its data format and behavior. No automatic asset replacement,
+executable scripts, dependency resolution or network transfers. Remove the
+old pack before installing a replacement. A game update retains its packs,
+but incompatible packs become inactive. Removing a game deletes its packs.
+LAN matching includes the exact ZIP bytes of each active pack in ID order.
+
 ## 8. Copy-paste prompt for a game-generating AI
 
 Attach this Markdown guide and, if available, the repository's `sdk/gamerunner-sdk.js`. Use this prompt (fill in brackets):
 
 ```text
 Create an ORIGINAL mobile-first HTML5 game for my Android application,
-Universal Game Runner v0.7.0. Follow AI_GAME_DEVELOPMENT_GUIDE.md exactly.
+Universal Game Runner v0.8.0. Follow AI_GAME_DEVELOPMENT_GUIDE.md exactly.
 
 Game: [describe gameplay, controls, theme, visual style, win/loss conditions].
 Mode: [offline single-player / LAN multiplayer / both].
@@ -506,7 +582,7 @@ or appropriately licensed art and code. Provide responsive touch controls.
 Deliver a complete ready-to-import ZIP rooted at game.json and index.html
 (or an explicitly declared HTML entry). Include valid manifest fields,
 all scripts/styles/assets, and a local cover image only if the file exists.
-Use the exact GameRunnerSDK helper in the guide/repo only when native saves,
+Use the exact GameRunnerSDK helper in the guide/repo only when file export, content packs, native saves,
 haptics, capabilities or LAN are required. Do not invent native APIs.
 
 If LAN is requested, set multiplayer:true, let the native runner host/join,
@@ -526,9 +602,9 @@ Return:
 Do not claim actual Android testing if you cannot perform it.
 ```
 
-## Appendix A — exact SDK helper (v1)
+## Appendix A — SDK helper v1 for v0.8.0
 
-This appendix is the full SDK helper from the v0.7.0 project, included so the guide is usable without repository access. If a game uses the SDK, save the following code exactly as **`gamerunner-sdk.js`** at the appropriate game path; prefer copying the existing repository file verbatim. Do not substitute a mock, fabricated JavaScript interface, or Internet SDK.
+Copy this exact file as gamerunner-sdk.js.
 
 ```javascript
 /* Universal Game Runner SDK v1 — copy this file into an imported game package. */
@@ -561,12 +637,12 @@ This appendix is the full SDK helper from the v0.7.0 project, included so the gu
       let raw;
       try {
         raw = JSON.stringify({id,op,...args});
-        if (new TextEncoder().encode(raw).length > 32768) throw new Error('SDK request is too large');
+        if (new TextEncoder().encode(raw).length > (op==='fileChunk'?180000:32768)) throw new Error('SDK request is too large');
       } catch (error) { reject(error); return; }
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error('Native SDK request timed out'));
-      }, 6000);
+      }, op==='fileFinish'?300000:6000);
       pending.set(id,{resolve,reject,timer});
       try { native.postMessage(raw); } catch(error) {
         clearTimeout(timer); pending.delete(id); reject(error);
@@ -605,7 +681,41 @@ This appendix is the full SDK helper from the v0.7.0 project, included so the gu
       } catch (_) { return false; }
     }
   });
+  const pause = () => new Promise(resolve => setTimeout(resolve, 32));
+  let exporting = false;
+  async function write(name,blob,share) {
+    if(exporting) throw new Error('Export in progress');
+    if(!(blob instanceof Blob) || blob.size>33554432) throw new Error('Expected Blob up to 32 MiB');
+    exporting=true;
+    try {
+      await request('fileBegin',{name,size:blob.size});
+      for(let offset=0;;offset+=131072) {
+        const bytes=new Uint8Array(await blob.slice(offset,offset+131072).arrayBuffer());
+        let raw='';
+        for(let i=0;i<bytes.length;i+=8192) raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+        await request('fileChunk',{offset,data:btoa(raw)});
+        if(offset+bytes.length>=blob.size) break;
+        await pause();
+      }
+      return await request('fileFinish',{share});
+    } finally { exporting=false; }
+  }
+  async function read(pack,path) {
+    let offset=0;
+    const parts=[];
+    for(;;) {
+      const chunk=await request('packRead',{pack,path,offset});
+      const bytes=Uint8Array.from(atob(chunk.data),c=>c.charCodeAt(0));
+      parts.push(bytes);
+      offset+=bytes.length;
+      if(offset===chunk.size) return new Blob(parts);
+      if(!bytes.length || offset>chunk.size) throw new Error('Invalid pack chunk');
+      await pause();
+    }
+  }
   window.GameRunnerSDK = Object.freeze({
+    files:Object.freeze({save:(name,blob)=>write(name,blob,false),share:(name,blob)=>write(name,blob,true)}),
+    packs:Object.freeze({list:()=>request('packList'),read,json:async (id,path)=>JSON.parse(await (await read(id,path)).text())}),
     version:1, available,
     capabilities:() => request('capabilities'),
     save:(key,value) => request('save',{key,value}),

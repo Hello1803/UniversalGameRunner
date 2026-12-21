@@ -1,7 +1,6 @@
-# Build and install Universal Game Runner v0.7.0
+# Build and install Universal Game Runner v0.8.0
 
-The checked-in Android source and dependencies match the working v0.7.0
-application. There is no need to install Unity to create HTML games; its SDK
+This update uses the v0.7.0 build dependencies. There is no need to install Unity to create HTML games; its SDK
 is just one way to build the Android app.
 
 ## Requirements

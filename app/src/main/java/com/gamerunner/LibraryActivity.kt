@@ -339,7 +339,7 @@ class LibraryActivity : Activity() {
             changes.apply();message("Recently played cleared.")
         },8)
         add(page,tools,18)
-        add(page,text("Game Runner  v0.7.0",15f,U.muted,true),6)
+        add(page,text("Game Runner  v0.8.0",15f,U.muted,true),6)
         add(page,text("HTML / ZIP · Android WebView · Local multiplayer",13f,U.muted))
     }
 
@@ -475,7 +475,7 @@ class LibraryActivity : Activity() {
                     else share(game)
                 }
                 "Delete game"->AlertDialog.Builder(this).setTitle("Delete ${game.name}?")
-                    .setMessage("Imported files will be removed. This cannot be undone.")
+                    .setMessage("Imported files and installed content packs will be removed. This cannot be undone.")
                     .setNegativeButton("Cancel",null).setPositiveButton("Delete"){_,_->
                         work("Deleting…",{store.delete(game.id)}){deleted->
                             if(deleted){CoverFiles.manual(this,game.id).delete()

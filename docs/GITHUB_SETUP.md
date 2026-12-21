@@ -15,7 +15,7 @@ git branch -M main
 git add .
 git update-index --chmod=+x gradlew
 git status --short
-git commit -m "Initial working Universal Game Runner v0.7.0"
+git commit -m "Source update for Universal Game Runner v0.8.0"
 ```
 
 Review staged files before committing. No local.properties, debug/release
@@ -40,8 +40,8 @@ remote with work you want to preserve.
 Optional: mark this working snapshot after the first commit:
 
 ```powershell
-git tag -a v0.7.0 -m "Working offline-first snapshot"
-git push origin v0.7.0
+git tag -a v0.8.0 -m "Files and data packs"
+git push origin v0.8.0
 ```
 
 GitHub's official guide: [Adding locally hosted code](https://docs.github.com/en/migrations/importing-source-code/using-the-command-line-to-import-source-code/adding-locally-hosted-code-to-github).

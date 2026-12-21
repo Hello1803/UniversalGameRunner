@@ -20,7 +20,8 @@ class NativeGameSdk(
     private val view: WebView,
     private val runtime: GameRuntime,
     private val lanEnabled: () -> Boolean,
-    private val foreground: () -> Boolean
+    private val foreground: () -> Boolean,
+    private val files: RunnerFiles
 ) {
     private val storage = SdkSaveStore(activity, requireNotNull(runtime.game).id)
     private val io = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(16))
@@ -35,8 +36,9 @@ class NativeGameSdk(
                 if (closed || !mainFrame || origin.scheme != "https" || origin.host != runtime.domain ||
                     (origin.port != -1 && origin.port != 443)) return@WebMessageListener
                 val raw = runCatching { message.data }.getOrNull() ?: return@WebMessageListener
-                if (raw.length > 32768 || raw.toByteArray(Charsets.UTF_8).size > 32768) return@WebMessageListener
+                if (raw.length > 180000 || raw.toByteArray(Charsets.UTF_8).size > 180000) return@WebMessageListener
                 val req = runCatching { JSONObject(raw) }.getOrNull() ?: return@WebMessageListener
+                if (req.optString("op")!="fileChunk" && raw.toByteArray(Charsets.UTF_8).size>32768) return@WebMessageListener
                 val id = req.optString("id")
                 if (!id.matches(Regex("[A-Za-z0-9_-]{1,48}"))) return@WebMessageListener
                 val now = SystemClock.elapsedRealtime()
@@ -45,6 +47,10 @@ class NativeGameSdk(
                     respond(proxy, id, false, "Too many SDK requests"); return@WebMessageListener
                 }
                 when (req.optString("op")) {
+                    "fileBegin","fileChunk","fileFinish","packList","packRead" -> {
+                        if (!foreground() && req.optString("op").startsWith("file")) respond(proxy,id,false,"Resume the app first")
+                        else files.request(req) { ok,result -> respond(proxy,id,ok,result) }
+                    }
                     "capabilities" -> respond(proxy, id, true, capabilities())
                     "haptic" -> {
                         val type = req.optString("style", "tap")
@@ -91,7 +97,7 @@ class NativeGameSdk(
 
     private fun capabilities(): JSONObject {
         val cfg = activity.resources.configuration
-        return JSONObject().put("apiVersion", 1).put("runnerVersion", "0.7.0")
+        return JSONObject().put("apiVersion", 1).put("runnerVersion", "0.8.0").put("fileExport",true).put("contentPacks",true)
             .put("platform", "android").put("androidApi", Build.VERSION.SDK_INT)
             .put("screenWidthDp", cfg.screenWidthDp).put("screenHeightDp", cfg.screenHeightDp)
             .put("lan", lanEnabled()).put("nativeSaves", true).put("haptics", true)

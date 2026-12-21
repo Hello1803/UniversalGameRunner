@@ -1,11 +1,18 @@
 # Universal Game Runner
 
-**v0.7.0 · Android · offline-first HTML5 game platform**
+**v0.8.0 · Android · offline-first HTML5 game platform**
 
 Run your own HTML and ZIP games on Android, organize them in a native library,
 and play compatible multiplayer games over local Wi-Fi using QR invitations.
 The project is intended for personal use with friends. There is no required
 internet service, account, cloud backend or Play Store distribution.
+
+## New in v0.8.0
+
+[File picker, export, sharing and data packs](CHANGELOG-v0.8.md) includes
+the setup and SDK contracts. Try [Photo Check](examples/photo-check.zip)
+and [Pathlight](examples/pathlight.zip). Install [Lagoon](examples/lagoon.zip)
+inside Pathlight using Mods & DLC. Matching LAN peers need identical active packs.
 
 ## Features
 
@@ -136,7 +143,7 @@ sdk/                         Optional JavaScript SDK and developer reference
 tests/                       Standalone core and SDK contract tests
 docs/                        Build, testing and detailed runtime documentation
 AI_GAME_DEVELOPMENT_GUIDE.md  Context/prompt for game-generating AI
-CHANGELOG-v0.7.md             Current feature changes
+CHANGELOG-v0.8.md             Current feature changes
 ```
 
 ## Additional documentation
@@ -148,10 +155,7 @@ CHANGELOG-v0.7.md             Current feature changes
 - [v0.7 changes](CHANGELOG-v0.7.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-This source snapshot retains the working v0.7.0 Android application. Older
-changelogs and patch notes are historical documentation. The repository
-packaging has not been rebuilt on Android after the documentation/setup
-changes; build/install verification is still local to the maintainer.
+This v0.8.0 source candidate awaits Android build and device verification.
 
 No project-wide open-source license has been selected on behalf of the owner.
 Third-party components retain their own license terms. If you decide to make

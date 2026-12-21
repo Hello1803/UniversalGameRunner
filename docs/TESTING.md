@@ -1,5 +1,13 @@
 # Validation and tests
 
+## v0.8.0 verification
+
+See [the v0.8 checklist](../CHANGELOG-v0.8.md). Run the commands below plus
+the additional PackTest and Node scripts included in the command block.
+The Java tests and Node simulations passed here. The APK build stopped at
+the Gradle distribution download. Android file callbacks, storage, camera,
+LAN behavior and the original photo editor remain unverified on device.
+
 ## Reported Android baseline
 
 Maintainer testing of the running v0.7.0 application confirmed the existing
@@ -41,7 +49,11 @@ if ($LASTEXITCODE -ne 0) { throw "Java test compilation failed" }
 java -cp .\test-out com.gamerunner.importer.CoreTest
 java -cp .\test-out com.gamerunner.importer.UpgradeTest
 java -cp .\test-out com.gamerunner.compat.CompatibilityTest
+java -cp .\test-out com.gamerunner.importer.PackTest
 node tests/sdk-test.js
+node tests/files-test.js
+node tests/pathlight-test.js
+node tests/photo-test.js
 ```
 
 Optional TLS transport test (creates a disposable test identity only,
@@ -58,7 +70,7 @@ appropriate private IPv4 address. The TLS certificate and invitation checks
 still run. A desktop JVM does not exercise Android Keystore or camera APIs.
 The JS SDK test uses mocked native bridges; phone testing remains necessary.
 
-## Repository packaging checks
+## Historical v0.7.0 repository packaging checks
 
 The GitHub-ready snapshot was checked against the original v0.7.0 source:
 the Android app, example games, SDK JavaScript and Gradle build configuration

@@ -1,4 +1,4 @@
-# Universal Game Runner v0.7.0 — detailed runtime reference
+# Historical baseline for Universal Game Runner v0.7.0 — detailed runtime reference
 
 **Read CHANGELOG-v0.7.md for compatibility and diagnostics.** Read CHANGELOG-v0.6.md and sdk/README.md for QR room UI and the game developer SDK. Read PATCH-v0.5.1.md for the Android TLS fix. Read CHANGELOG-v0.5.md for secure rooms, reconnection and validation. Read CHANGELOG-v0.4.md for the redesigned launcher and CHANGELOG-v0.3.md for previous runtime upgrades. The remaining sections retain v0.2 context and the stable game/JavaScript API reference.
 

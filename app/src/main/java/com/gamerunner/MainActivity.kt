@@ -67,6 +67,7 @@ class MainActivity : Activity() {
     private var lanProblem: String? = null
     private var scanIp = ""
     private var scanPort: Int? = null
+    private var fileService: com.gamerunner.sdk.RunnerFiles? = null
     private var sdk: NativeGameSdk? = null
     private var foreground = false
     private val diagnostics = ArrayDeque<String>()
@@ -216,7 +217,16 @@ class MainActivity : Activity() {
                 return true
             }
         }
+        fileService = runtime.game?.let { game ->
+            com.gamerunner.sdk.RunnerFiles(this, game, { lan?.isClosed == false }) {
+                if (!rendererGone) { reply=null; webView.reload() }
+            }
+        }
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<android.net.Uri>>,
+                params: WebChromeClient.FileChooserParams): Boolean =
+                foreground && runtime.allows(android.net.Uri.parse(view.url ?: "")) &&
+                    fileService?.choose(callback,params) == true
             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                 Log.d("GameRunner", "${message.message()} at line ${message.lineNumber()}")
                 if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR ||
@@ -253,7 +263,7 @@ class MainActivity : Activity() {
                 })
         }
         if (runtime.game != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            sdk = NativeGameSdk(this, webView, runtime, { lanAvailable }, { foreground }).also { it.install() }
+            sdk = NativeGameSdk(this, webView, runtime, { lanAvailable }, { foreground }, requireNotNull(fileService)).also { it.install() }
         }
     }
 
@@ -265,7 +275,7 @@ class MainActivity : Activity() {
     private fun newSession(host: Boolean): LanSession {
         closeLan()
         val token = generation.incrementAndGet()
-        val session = LanSession(host, runtime.game!!.fingerprint, object : LanSession.Listener {
+        val session = LanSession(host, requireNotNull(fileService).fingerprint, object : LanSession.Listener {
             private fun ui(action: () -> Unit) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && token == generation.get()) action()
@@ -339,6 +349,7 @@ class MainActivity : Activity() {
     }
 
     private fun showLan() {
+        if (fileService?.canJoin() == false) { Toast.makeText(this,"Wait for pack installation",Toast.LENGTH_SHORT).show(); return }
         if (!lanAvailable) {
             Toast.makeText(this, "This WebView does not support multiplayer.", Toast.LENGTH_LONG).show()
             return
@@ -409,7 +420,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (lan === session && !isFinishing && !isDestroyed && !session.isClosed) {
                         runCatching {
-                            roomDiscovery().advertise(session, runtime.game!!.fingerprint, runtime.game!!.name) {
+                            roomDiscovery().advertise(session, requireNotNull(fileService).fingerprint, runtime.game!!.name) {
                                 Toast.makeText(this, "Discovery unavailable. QR joining still works.", Toast.LENGTH_SHORT).show()
                             }
                         }
@@ -489,7 +500,7 @@ class MainActivity : Activity() {
             if (lanPanel === scanning) { lanPanel = null; lanStatus = null }
         }
         scanning.show()
-        roomScan.scan(runtime.game!!.fingerprint) { rooms ->
+        roomScan.scan(requireNotNull(fileService).fingerprint) { rooms ->
             if (isFinishing || isDestroyed || !scanning.dialog.isShowing || lanPanel !== scanning) return@scan
             val panel = openLanPanel("Nearby rooms", if (rooms.isEmpty()) "No compatible rooms found." else "Select a room to scan its invitation.")
             if (rooms.isEmpty()) {
@@ -554,6 +565,7 @@ class MainActivity : Activity() {
         item(if (fpsEnabled) "Hide frame rate" else "Show frame rate") { toggleFps() }
         item("Reload game") { if(!rendererGone){reply=null;webView.reload()} }
         if (runtime.game != null) {
+            if (runtime.game?.format=="ZIP") item("Mods & DLC") { fileService?.menu() }
             item("Export local save") { exportSave() }
             item("Import local save") { chooseSave() }
         }
@@ -684,6 +696,7 @@ class MainActivity : Activity() {
     @Deprecated("Platform activity result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (fileService?.result(requestCode,resultCode==RESULT_OK,data)==true) return
         @Suppress("DEPRECATION")
         val scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
         if (scan != null) {
@@ -829,6 +842,7 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
     override fun onDestroy() {
+        fileService?.close()
         sdk?.close()
         sdk = null
         uiHandler.removeCallbacks(backgroundRoomTimeout)
