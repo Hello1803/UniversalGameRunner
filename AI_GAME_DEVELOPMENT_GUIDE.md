@@ -5,7 +5,15 @@
 **Purpose:** Give this document to a coding AI before asking it to generate a game for the runner. It describes the existing implementation, not a proposed future platform.  
 **Platform scope:** Offline single-player games and opt-in local-network multiplayer; no internet game mode, cloud backend, accounts, matchmaking service, or native controller integration.
 
-> **For an AI generating a game:** Treat the compatibility rules and API contracts below as requirements. Produce a complete, playable, mobile-friendly, self-contained HTML or ZIP package. Do not invent native methods, assume internet access, or claim device testing that was not performed. A game does not require the SDK unless it needs the runner's native saves, haptics, device capabilities file export, content packs or LAN messaging.
+> **For an AI generating a game:** Treat the compatibility rules and API contracts below as requirements. Produce a complete, playable, mobile-friendly, self-contained HTML or ZIP package. Do not invent native methods, assume internet access, or claim device testing that was not performed. A game does not require the SDK unless it needs the runner's native saves, haptics, device capabilities, file export, content packs or LAN messaging.
+
+## Quick start for a coding AI
+
+1. Build a touch-first, offline game. Use Canvas 2D for 2D games and WebGL 2 as the starting point for 3D. Keep WebGPU optional.
+2. Package the playable files with a root `index.html` and `game.json` (§3). Bundle dependencies, models, workers and licenses locally.
+3. For native features, copy **Appendix A** into `gamerunner-sdk.js` and load it first (§5). Both old and updated helpers report version 1. Check the actual methods and capabilities.
+4. For LAN, read §6 before designing game state. Everyone needs the identical base ZIP and identical enabled pack ZIPs.
+5. Use §7 for testing, §7.1 for files and packs, and §8 for a ready-to-copy prompt.
 
 ## 1. What the runner is
 
@@ -38,7 +46,11 @@ These observations establish a useful baseline, **not** guaranteed compatibility
 | Native SDK storage and haptics | Optional SDK v1; explicit bounds and methods in §5 |
 | LAN multiplayer | Available only to a ZIP declaring `multiplayer: true` and implementing the runner's game messaging API |
 | Internet, CDNs, server-side APIs, WebSocket servers, remote matchmaking, cloud saves | Not part of the runtime contract; do not require them |
-| WebGPU, shared memory / cross-origin isolation, native filesystem access, camera/microphone, geolocation, WebRTC | Do not require these; unsupported, restricted or device-dependent, and not tested as game capabilities |
+| WebGPU | Optional. Tested on one Android device. Probe the adapter and device, then keep a working fallback (§4.4). |
+| Shared memory and threaded WASM | Cross-origin isolation was off on the tested phone. Provide a single-threaded path. |
+| User-selected files | Standard HTML file input, single or multiple. Use the updated SDK for saving and sharing Blobs. |
+| Mods and DLC | Data-only ZIPs for games with a stable `gameId`. The game reads enabled content through the SDK (§7.1). |
+| Unrestricted filesystem access, camera/microphone, geolocation, WebRTC | Outside the supported contract for imported games. |
 | Desktop-only keyboard/mouse, pointer lock, external controllers | Do not require; design complete touchscreen controls |
 | Unity/Godot/other engine exports | Conditional: only self-contained compatible web export, no backend, unsupported threads or precompressed-server assumptions |
 
@@ -174,6 +186,55 @@ An AI that cannot download/create a required asset must not silently fabricate a
 
 Games can be minimized, paused, reloaded or exited by Android. The runtime does not guarantee a JavaScript callback on process death. Save at checkpoints and periodically after meaningful changes, and resume from validated save data rather than assuming globals survive. On a visibility change, pause simulation and audio; clamp elapsed time when returning. In multiplayer, rely on room state transitions and a host snapshot instead of continuing a match while disconnected.
 
+### 4.4 Choosing WebGL, WebGPU and WASM
+
+**Practical default for this project.** Start with WebGL 2 for 3D graphics. Offer WebGPU as an optional renderer when it has a measured benefit. For local inference, retain a working WASM path. A single fast compute shader does not predict whole-game or AI performance.
+
+The runner exposes no SDK switch for enabling WebGPU. Check the runtime directly. This example is for code that owns the GPU device. If an engine creates its own device, check its actual backend after initialization instead of allocating a second device.
+
+```js
+async function tryGpu(onLost) {
+  if (!globalThis.isSecureContext || !navigator.gpu) return null;
+  try {
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) return null;
+    const fp16 = adapter.features.has("shader-f16");
+    const device = await adapter.requestDevice({
+      requiredFeatures: fp16 ? ["shader-f16"] : []
+    });
+    device.lost.then(info => {
+      if (info.reason !== "destroyed") onLost(info);
+    });
+    return { device, fp16 };
+  } catch (error) {
+    console.warn("GPU initialization failed", error);
+    return null;
+  }
+}
+```
+
+- On a null result, device loss, failed shader or invalid frame, switch to a tested fallback. Preserve game state and replace the canvas if its previous context prevents switching. Release unused GPU resources.
+- Use an FP32 shader path when FP16 is unavailable. For mesh colors stored as three normalized bytes, use an aligned vertex layout such as four bytes or three float32 values. The original House of Suspects RGB stride of three bytes failed WebGPU validation.
+- A working WebGL game does not automatically use WebGPU. Bundle the matching renderer, modules and shaders. Confirm that the engine did not silently switch back to WebGL.
+- For ONNX applications, bundle a WebGPU-capable runtime and its matching local modules and WASM binaries. Keep a tested CPU session path. Validate output dimensions, finite values and the displayed result before preferring a faster backend. Package models with the base app. The pack extension list excludes `.onnx` and `.wasm`.
+
+#### Measurements from one phone
+
+Runner 0.8.0, Chromium 159.0.8154.58, Adreno 610. The device reported a secure context, WebGL 2, a non-fallback WebGPU adapter, WASM SIMD and no cross-origin isolation. It did not expose `shader-f16`. The 512 MiB storage binding limit describes one binding, not available GPU memory.
+
+| Test | Baseline | WebGPU | Interpretation |
+| --- | ---: | ---: | --- |
+| 128 × 128 FP32 matrix multiply | JS 14.60 ms | 9.00 ms | All 16,384 output values matched. GPU timing included transfers. |
+| Relight INT8 depth, 224 × 224 | WASM 2,784.7 ms | 4,794.5 ms | Mean absolute difference of normalized maps was 0.33130. |
+| Relight INT8 depth, 392 × 392 | WASM 10,356.6 ms | 15,248.2 ms | Mean absolute difference was 0.44937. |
+| House of Suspects | WebGL 2 | WebGPU | Both reached 60 FPS at low settings. The user reported WebGPU slower under heavier settings. No detailed high-quality timings were supplied. |
+
+Relight timings are medians of three warm runs. CPU used ONNX Runtime 1.17.3 and WebGPU used 1.23.2. The runtime versions, execution paths and independently normalized outputs prevent attributing the difference to hardware alone. The map differences are not accuracy percentages. Keep CPU as the reference until a matched-version test validates the output.
+
+#### Performance test protocol
+
+Use identical assets, input, resolution, effects, camera path and engine version. Warm up each backend, alternate their order and report frame time, FPS and p95 frame time (95% of frames took this long or less). Check the rendered images. At a 60 FPS ceiling, increase the workload equally or measure completed batches with a GPU completion wait. Label stress tests separately. Batch timing includes submission and synchronization. It does not measure pure shader time. For a resolution sweep, change only the render size. Record any missing readings instead of inferring a universal CPU or GPU bottleneck.
+
 ## 5. Native JavaScript SDK v1
 
 Use the exact `sdk/gamerunner-sdk.js` file from the project, or reconstruct it verbatim from Appendix A in this guide. Copy that file into your game package (e.g. next to `index.html`). It is not implicitly fetched from the runner or internet.
@@ -197,12 +258,17 @@ UGR exposes a low-level native bridge for imported games on compatible WebViews.
 | `sdk.remove(key)` | Promise of boolean; true if a save existed and was removed |
 | `sdk.keys()` | Promise of sorted array of stored save keys |
 | `sdk.haptic(style)` | Promise of boolean; true if Android accepted feedback, false if unavailable, throttled or not foregrounded |
+| `sdk.files.save(name, blob)` | Resolves to true after Android writes the selected document. Catch cancellation and errors. |
+| `sdk.files.share(name, blob)` | Resolves when the Android chooser opens. Delivery is unconfirmed. |
+| `sdk.packs.list()` | Returns a Promise for enabled, compatible packs sorted by ID. |
+| `sdk.packs.read(id, path)` | Returns a Promise for a Blob of the specified pack asset. |
+| `sdk.packs.json(id, path)` | Returns a Promise for parsed JSON. Validate the game-specific schema. |
 | `sdk.lan.available` | Boolean; whether the native LAN bridge is exposed |
 | `sdk.lan.getState()` | Synchronous copy of latest room state |
 | `sdk.lan.subscribe(callback)` | Synchronous unsubscribe function; callback immediately receives current room state and then future events |
 | `sdk.lan.send(data)` | Synchronous boolean; whether a connected bridge was handed a valid message, **not** a delivery acknowledgement |
 
-Native methods are asynchronous except the properties and the LAN methods noted above. Handle rejected promises. SDK requests time out after 6 seconds, may be rejected above 40 requests per second, and the helper limits pending requests to 16 and request size to 32,768 UTF-8 bytes. Treat these as ceilings, not a throughput target.
+Native methods are asynchronous except the properties and the LAN methods noted above. Handle rejected promises. Ordinary SDK requests time out after 6 seconds, may be rejected above 40 requests per second, and the helper limits pending requests to 16 and request size to 32,768 UTF-8 bytes. File transfer exceptions are described in §7.1. Treat these as ceilings, not a throughput target.
 
 The actual capability fields in v0.8.0 are:
 
@@ -309,6 +375,8 @@ The runner supplies transport, not gameplay. It has **no** automatic multiplayer
 ### 6.2 Required packaging and joining
 
 Set `"multiplayer": true` in the ZIP's root `game.json` and include/use the SDK helper.
+
+**Before joining**, enable the same compatible packs on each phone. The runner includes each enabled ZIP fingerprint in ID order. Sharing the base game excludes packs. Leave the room before changing packs.
 
 Both devices install a compatible runner (v0.8.0 recommended), import the exact same ZIP and connect to the same Wi-Fi network or hotspot with reachable private IPv4 addresses. Host opens the game → native LAN button → Host room. Guest opens the same game → LAN → Join room → Scan QR or paste the invitation. Discovery can locate nearby compatible rooms, but the private invitation is still required. Host and guest can minimize briefly to share an invitation; there is no persistent background server.
 
@@ -473,7 +541,10 @@ If a game fails:
 - [ ] Resize, pause, resume and gesture/audio behavior are handled.
 - [ ] Gameplay uses bounded CPU/GPU/memory; no thousands of unnecessary draw calls or per-frame storage writes.
 - [ ] If using SDK: exact helper, optional feature checks, safe Promise handling, save quota/JSON compliance.
-- [ ] If multiplayer: true: native LAN join/host UI, host-authoritative messages, game-enforced seat count, valid packet bounds, echo handling, reconnect/resync and disconnect behavior.
+- [ ] For optional WebGPU, test device creation, output correctness, fallback and recovery. Report the backend actually used.
+- [ ] Test picker cancellation, saving, sharing and reopening an exported file when relevant.
+- [ ] Test pack enable, disable, removal, mismatched versions and LAN with mismatched packs when relevant.
+- [ ] If multiplayer is enabled, check native LAN join/host UI, host-authoritative messages, game-enforced seat count, valid packet bounds, echo handling, reconnect/resync and disconnect behavior.
 - [ ] No unsupported online features, service worker dependence, camera/microphone request, custom native APIs, invented permissions, or required physical input.
 - [ ] Include simple installation/control instructions and note any unverified feature (especially 3D/WebAssembly/WebView/device variance).
 - [ ] If AI can run local tests, validate expected files and ZIP contents; report precisely what was tested rather than claiming Android testing.
@@ -492,6 +563,8 @@ For reference, the project's shipped examples include:
 
 ### Files and SDK
 
+Use `sdk.save()` for small JSON progress. Use `sdk.files.save()` for a document the user can open outside the runner. A standard HTML file input needs no SDK helper.
+
 An imported page can use a standard user-triggered HTML file input.
 The system document picker supports up to 32 files. MIME types are hints.
 Read the selected File objects with browser APIs. Cancellation returns no
@@ -508,11 +581,23 @@ Ordinary download links and showSaveFilePicker are not redirected.
 The new methods keep SDK version 1. Check capabilities on older runners.
 
 ```js
-const sdk = window.GameRunnerSDK;
-if (sdk?.available && (await sdk.capabilities()).fileExport) {
-  const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-  await sdk.files.save("edit.png", png);
-  // For a separate Share button, call await sdk.files.share("edit.png", png).
+// Call from a Save or Share button. Pass the rendered canvas and a status element.
+async function exportPng(canvas, status, share = false) {
+  const sdk = window.GameRunnerSDK;
+  const action = share ? "share" : "save";
+  try {
+    if (!sdk?.available || typeof sdk.files?.[action] !== "function" ||
+        !(await sdk.capabilities()).fileExport) {
+      throw new Error("This export needs the v0.8 runner and updated helper.");
+    }
+    const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    if (!png) throw new Error("Could not encode this image.");
+    if (png.size > 32 * 1024 * 1024) throw new Error("Reduce image size and retry.");
+    await sdk.files[action]("edit.png", png);
+    status.textContent = share ? "Share menu opened" : "Image saved";
+  } catch (error) {
+    status.textContent = error.message || "Export cancelled or unavailable";
+  }
 }
 ```
 
@@ -527,6 +612,14 @@ Keep the app open. Large files may take seconds.
 
 ### Data packs
 
+Import the base game from the library. Open its menu → **Mods & DLC → Install pack ZIP**. Packs install disabled. Save progress before enabling or disabling a pack because this reloads the game. Try `examples/pathlight.zip` as the base and `examples/lagoon.zip` as its expansion. Use `examples/photo-check.zip` to test image selection and export.
+
+A minimal base manifest for that expansion is
+
+```json
+{"name":"Pathlight","gameId":"pathlight","version":"1.0","entry":"index.html","multiplayer":false}
+```
+
 Declare a stable gameId such as pathlight in the ZIP game's root game.json.
 Each installation has a separate pack directory. A pack ZIP contains a root
 mod.json and one or more data files. Use the following example with map.json.
@@ -535,7 +628,7 @@ mod.json and one or more data files. Use the following example with map.json.
 {"id":"lagoon","name":"Lagoon","version":"1.0","type":"dlc","targetGame":"pathlight","compatibleGameVersion":"1.0"}
 ```
 
-IDs match [a-z0-9][a-z0-9_-]{0,47}. Use mod or dlc. The target and version
+IDs match `^[a-z0-9][a-z0-9_-]{0,47}$`. Use mod or dlc. The target and version
 must match exactly. Pack names are 1–80 characters, versions 1–40. Manifest
 limit is 16 KiB. Existing ZIP limits apply (100 MiB compressed, 250 MiB
 expanded, 100 MiB per entry and 4096 entries). Up to 16 packs per installation.
@@ -544,11 +637,21 @@ glb, bin, mp4 and webm. Files are data only. Validate game-specific content,
 dimensions and sizes. Never evaluate text or load scripts from packs.
 
 ```js
-if (sdk?.available && (await sdk.capabilities()).contentPacks) {
-  for (const pack of await sdk.packs.list()) {
-    const level = await sdk.packs.json(pack.id, "map.json");
-    // Validate the level before use. For binary files use
-    // await sdk.packs.read(pack.id, "assets/tile.png") to get a Blob.
+async function loadLevels(validateLevel, addLevel) {
+  const sdk = window.GameRunnerSDK;
+  if (!sdk?.available || !sdk.packs?.list || !sdk.packs?.json) return;
+  try {
+    if (!(await sdk.capabilities()).contentPacks) return;
+    for (const pack of await sdk.packs.list()) {
+      try {
+        const level = await sdk.packs.json(pack.id, "map.json");
+        if (validateLevel(level)) addLevel(pack.id, level);
+      } catch (error) {
+        console.warn("Skipped pack", pack.id, error);
+      }
+    }
+  } catch (error) {
+    console.warn("Using base levels", error);
   }
 }
 ```
@@ -572,7 +675,9 @@ Universal Game Runner v0.8.0. Follow AI_GAME_DEVELOPMENT_GUIDE.md exactly.
 Game: [describe gameplay, controls, theme, visual style, win/loss conditions].
 Mode: [offline single-player / LAN multiplayer / both].
 Orientation: [portrait / landscape / auto].
-Technology: [Canvas 2D / DOM / WebGL with local libraries, if necessary].
+Technology: [Canvas 2D / DOM / WebGL 2 / optional WebGPU with fallback].
+Files: [none / choose files / export / share].
+Content packs: [none / supported formats, target gameId and exact version].
 
 The game must run fully offline on Android WebView. Bundle every asset and
 library, use exact local relative references, and require no server, CDN,
@@ -591,6 +696,13 @@ validation, game-specific player limits, reconnect/resync and cleanup. Both
 devices will receive the exact same final ZIP. If LAN is not requested, set
 multiplayer:false and make all gameplay work with no network.
 
+Distribute identical enabled packs to all LAN players. If packs are requested,
+include a sample data-only expansion and validate its data before use.
+For file input use standard HTML controls. For document export or sharing
+use the updated SDK files API and handle cancellation and the 32 MiB limit.
+For WebGPU, detect actual support and retain a working fallback. Never assume
+FP16, shared memory, multithreading or improved speed on a particular phone.
+
 For performance, avoid expensive per-frame DOM changes, unnecessary objects,
 draw calls and network traffic. Include pause/resume and persistence where
 appropriate; handle unavailable capabilities and save errors gracefully.
@@ -604,7 +716,7 @@ Do not claim actual Android testing if you cannot perform it.
 
 ## Appendix A — SDK helper v1 for v0.8.0
 
-Copy this exact file as gamerunner-sdk.js.
+Copy the full block into `gamerunner-sdk.js`.
 
 ```javascript
 /* Universal Game Runner SDK v1 — copy this file into an imported game package. */
