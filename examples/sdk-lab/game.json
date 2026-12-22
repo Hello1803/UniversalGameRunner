@@ -1,7 +1,0 @@
-{
-  "name": "SDK Lab",
-  "version": "1.0",
-  "entry": "index.html",
-  "orientation": "auto",
-  "multiplayer": true
-}
