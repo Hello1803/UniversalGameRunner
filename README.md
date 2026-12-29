@@ -1,13 +1,19 @@
 # Universal Game Runner
 
-**v0.9.0 · Android · offline-first HTML5 game platform**
+**v0.10.0 · Android · offline-first HTML5 game platform**
 
 Run your own HTML and ZIP games on Android, organize them in a native library,
-and play compatible multiplayer games over local Wi-Fi or a trusted online relay.
-The project is intended for personal use with friends. There is no required
-internet service, account, cloud backend or Play Store distribution.
+and play compatible multiplayer games over local Wi-Fi, a trusted online relay, or WebRTC peer-to-peer.
+The project is intended for personal use with friends. Offline and LAN play require no internet service, account, cloud backend or Play Store distribution.
 
-## New in v0.9.0
+## New in v0.10.0
+
+- WebRTC peer-to-peer rooms with manual offer/answer exchange, no permanent UGR signaling or gameplay server.
+- Optional STUN and TURN settings; up to seven guests connect to the host phone.
+- Existing LAN, online relay, offline gameplay and per-game internet access remain available.
+- [WebRTC instructions](docs/WEBRTC.md) cover joining, privacy and network limitations.
+
+## From v0.9.0
 
 - Per-import opt-in internet access for HTTPS/WSS assets and APIs.
 - Native online rooms across networks using a self-hostable, certificate-pinned TLS relay.
@@ -30,10 +36,10 @@ inside Pathlight using Mods & DLC. Matching LAN peers need identical active pack
 - Secure LAN rooms with TLS certificate pinning, QR joining, nearby discovery,
   manual invitation fallback and short reconnection support.
 - Optional JavaScript developer SDK for capability queries, haptics, native saves
-  and game-defined LAN/online messaging.
+  and game-defined LAN/online/WebRTC messaging.
 - Offline dependency warnings and copyable runtime diagnostics.
 - File picker/export, sharing and per-game data-only mods/DLC.
-- Optional HTTPS/WSS network access and online multiplayer through a trusted relay.
+- Optional HTTPS/WSS network access and online multiplayer through a trusted relay or WebRTC.
 
 The application does not automatically convert single-player games to
 multiplayer. Online-only games may run if compatible and their services are available; cloud saves,
@@ -105,8 +111,8 @@ assets/
 Bundle all dependencies locally. For multiplayer, set `multiplayer` to true,
 implement the runner's LAN API, and distribute the **exact same ZIP file** to
 both devices along with identical active content packs. Open the native Rooms
-menu: use Host on Wi-Fi for local play, or Host online for different networks.
-Online play requires a running, reachable relay; follow [relay setup](docs/ONLINE.md).
+menu: use Host on Wi-Fi for local play, Host online (relay) for a trusted relay, or Host peer-to-peer for WebRTC.
+Online relay play requires a running, reachable relay; follow [relay setup](docs/ONLINE.md). Choose Host peer-to-peer for [WebRTC pairing](docs/WEBRTC.md) without a UGR server; direct ICE may require TURN.
 Web access remains off unless explicitly enabled from the game/library menu.
 
 ## Make games with AI
@@ -165,9 +171,10 @@ CHANGELOG.md                 Consolidated version history
 - [Upload this project to GitHub](docs/GITHUB_SETUP.md)
 - [Changelog](CHANGELOG.md)
 - [Online connectivity and relay setup](docs/ONLINE.md)
+- [WebRTC peer-to-peer](docs/WEBRTC.md)
 - [Third-party notices](licenses/THIRD_PARTY_NOTICES.md)
 
-This v0.9.0 source update passed the desktop TLS integration and Android debug APK build. Android device installation, web access and cross-network gameplay still need device testing.
+See [testing](docs/TESTING.md) for validation of this source update. Android phone and WAN testing remain necessary.
 
 No project-wide open-source license has been selected on behalf of the owner.
 Third-party components retain their own license terms. If you decide to make

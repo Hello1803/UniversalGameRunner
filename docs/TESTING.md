@@ -1,5 +1,21 @@
 # Validation and tests
 
+## v0.10.0 verification
+
+- Android debug APK compilation and packaging passed with Gradle 8.13,
+  Android SDK platform/build-tools 36, and Java 21 compiler modules.
+- All standalone v0.9 regression tests passed again, including real TLS
+  relay messaging/reconnect. Live LAN socket exchange skipped (no private IPv4).
+- Simulated WebRTC protocol tests passed: manual offer/answer, wrong game
+  and ticket rejection, two guests, host-assigned sender, bidirectional
+  echo/broadcast, size limit, guest leave and host closure.
+- Real Chromium tested WebRTC candidate gathering and confirmed the
+  no-candidate error path; successful real ICE/data-channel exchange was
+  **not** verified because the build workspace has only a loopback interface.
+- No Android device install, direct WAN connection, STUN or TURN session
+  was tested. Run the two-phone checklist in [WEBRTC.md](WEBRTC.md).
+  Keep the existing signing key when updating installed apps.
+
 ## v0.9.0 verification
 
 The standalone tests exercise importer/upgrade/compatibility and content packs,

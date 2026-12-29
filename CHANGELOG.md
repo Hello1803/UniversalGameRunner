@@ -1,3 +1,14 @@
+# v0.10.0 — WebRTC peer-to-peer
+
+- Added optional WebRTC data-only rooms, using private manual offer/answer signaling.
+- No permanent UGR relay/signaling service required for direct paths. Optional STUN/TURN setup.
+- Host phone forwards game-defined messages to up to seven guests, using the same native SDK and game fingerprint.
+- Added a separate trusted WebView, bounded data channels and native pairing UI.
+- Preserved v0.9.0 TLS relay, LAN, offline defaults, internet permission and storage.
+- [WebRTC setup and limitations](docs/WEBRTC.md); see [validation](docs/TESTING.md).
+
+---
+
 # v0.9.0 — Online connectivity
 
 - Added opt-in HTTPS/WSS access by installed game fingerprint; WebView remains offline by default.

@@ -37,6 +37,8 @@ import com.gamerunner.lan.RoomInvite
 import com.gamerunner.lan.RoomSession
 import com.gamerunner.lan.RemoteInvite
 import com.gamerunner.lan.RemoteSession
+import com.gamerunner.lan.RtcSession
+import com.gamerunner.lan.RtcSignal
 import com.gamerunner.runtime.InternetAccess
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -49,6 +51,8 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var runtime: GameRuntime
     private lateinit var layout: LinearLayout
+    private lateinit var gameFrame: FrameLayout
+    private var rtcPanelActive = false
     private var lan: RoomSession? = null
     private var reply: JavaScriptReplyProxy? = null
     private var lanAvailable = false
@@ -117,6 +121,7 @@ class MainActivity : Activity() {
             toolbar.addView(U.control(this,"Exit") { finish() },LinearLayout.LayoutParams(U.dp(this,55),U.dp(this,44)))
             layout.addView(toolbar)
             val frame = FrameLayout(this)
+            gameFrame = frame
             frame.addView(webView, FrameLayout.LayoutParams(-1, -1))
             showToolbar = U.control(this,"Menu") { gameMenu() }.apply {
                 alpha = 0.92f; visibility = View.GONE
@@ -145,6 +150,7 @@ class MainActivity : Activity() {
                 else when (launchAction) {
                     "host" -> confirmHost()
                     "online_host" -> onlineHostDialog()
+                    "rtc_host" -> rtcSetup(true)
                     "rooms" -> showLan()
                     "find" -> findRooms()
                     "join" -> showJoinOptions()
@@ -287,7 +293,7 @@ class MainActivity : Activity() {
         runCatching { reply?.postMessage(data.toString()) }
     }
 
-    private fun newSession(host: Boolean, online: Boolean = false): RoomSession {
+    private fun newSession(host: Boolean, online: Boolean = false, rtc: Boolean = false): RoomSession {
         closeLan()
         val token = generation.incrementAndGet()
         val listener = object : LanSession.Listener {
@@ -299,7 +305,7 @@ class MainActivity : Activity() {
             override fun state(state: String, self: String, host: Boolean, players: Int) = ui {
                 lastState = JSONObject().put("type", "state").put("state", state)
                     .put("self", self).put("host", host).put("players", players)
-                    .put("transport", if (online) "online" else "lan")
+                    .put("transport", if (rtc) "webrtc" else if (online) "online" else "lan")
                 deliver(lastState)
                 refreshLanStatus()
                 if (state == "disconnected") discovery?.stopAdvertising()
@@ -321,7 +327,11 @@ class MainActivity : Activity() {
             }
         }
         val fingerprint = requireNotNull(fileService).fingerprint
-        val session: RoomSession = if (online) RemoteSession(host, fingerprint, listener)
+        val session: RoomSession = if (rtc) RtcSession(this,gameFrame,host,fingerprint,listener) { current ->
+            if (lan === current && current.detail.isBlank()) lanProblem = null
+            if (lan === current && rtcPanelActive && lanPanel?.dialog?.isShowing == true && !isFinishing && !isDestroyed)
+                showRtc(current)
+        } else if (online) RemoteSession(host, fingerprint, listener)
             else LanSession(host, fingerprint, listener)
         lan = session
         return session
@@ -337,6 +347,7 @@ class MainActivity : Activity() {
         lanContinue = null
         lanProblem = null
         onlineQrPending = false
+        rtcPanelActive = false
         lan?.close()
         lan = null
         lastState = JSONObject().put("type", "state").put("state", "disconnected")
@@ -345,6 +356,7 @@ class MainActivity : Activity() {
     }
 
     private fun openLanPanel(title: String, subtitle: String? = null): LanRoomPanel {
+        rtcPanelActive = false
         lanPanel?.dialog?.dismiss()
         lanStatus = null
         lanContinue = null
@@ -380,6 +392,7 @@ class MainActivity : Activity() {
             return
         }
         val current = lan
+        if (current is RtcSession && !current.isClosed()) { showRtc(current); return }
         if (current != null && !current.isClosed) {
             val invitation = current.invitation
             val online = current is RemoteSession
@@ -416,7 +429,8 @@ class MainActivity : Activity() {
         }
         val panel = openLanPanel("Multiplayer", runtime.game?.name)
         panel.action("Host on Wi-Fi", "Create an encrypted local room.", "plus") { confirmHost() }
-        panel.action("Host online", "Play across networks using your trusted relay.", "plus") { onlineHostDialog() }
+        panel.action("Host online (relay)", "Play across networks using your trusted relay.", "plus") { onlineHostDialog() }
+        panel.action("Host peer-to-peer", "Connect phones directly with WebRTC; no UGR relay required.", "lan") { rtcSetup(true) }
         panel.action("Join room", "Scan the host QR or enter an invitation.", "qr") { showJoinOptions() }
         panel.action("Nearby rooms", "Find compatible rooms on this network.", "lan") { findRooms() }
         panel.show()
@@ -494,6 +508,117 @@ class MainActivity : Activity() {
         panel.dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
+    private fun rtcSetup(host: Boolean, offer: String? = null) {
+        if (!lanAvailable || fileService?.canJoin() != true) {
+            Toast.makeText(this,"Multiplayer unavailable or content is changing.",Toast.LENGTH_SHORT).show()
+            return
+        }
+        val panel=openLanPanel(if(host) "Host peer-to-peer" else "Join peer-to-peer","WebRTC · no permanent UGR server")
+        panel.text("Exchange private codes with friends through your messaging app. Connections use the listed ICE servers to discover a route. Your peers and ICE services may see your IP address. Some networks require TURN. Only connect with people you trust.")
+        fun field(label: String, hint: String, initial: String = "", secret: Boolean = false): EditText {
+            panel.text(label,13f,U.ink)
+            val input=inviteInput(hint,256).apply {
+                minLines=1; maxLines=1; setSingleLine(true); setText(initial)
+                inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+                    (if(secret) android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD else android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+            }
+            panel.add(input,10)
+            return input
+        }
+        val stun=field("STUN server (optional)","stun:server:3478",RtcSignal.DEFAULT_STUN)
+        val turn=field("TURN server (optional)","turn:server:3478")
+        val user=field("TURN username","Username")
+        val pass=field("TURN password","Password",secret=true)
+        panel.text("Leave TURN blank to attempt a direct connection. For an offline local test, clear STUN too. Credentials stay on this device for the session.")
+        panel.button(if(host) "Create peer-to-peer room" else "Generate answer",true) {
+            val config=runCatching { RtcSignal.config(stun.text.toString(),turn.text.toString(),user.text.toString(),pass.text.toString()) }
+            if(config.isFailure) {
+                Toast.makeText(this,config.exceptionOrNull()?.message ?: "Invalid ICE settings.",Toast.LENGTH_LONG).show()
+            } else {
+                val session=newSession(host,rtc=true) as RtcSession
+                showRtc(session)
+                runCatching { session.start(config.getOrThrow(),offer) }.onFailure {
+                    closeLan()
+                    Toast.makeText(this,"Unable to start WebRTC. Update Android System WebView.",Toast.LENGTH_LONG).show()
+                    showLan()
+                }
+            }
+        }
+        panel.show()
+        panel.dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    private fun shareRtcCode(code: String, share: Boolean) {
+        if(share) {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type="text/plain";putExtra(Intent.EXTRA_TEXT,code)
+            },"Share private WebRTC code"))
+        } else {
+            val clipboard=getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            val clip=ClipData.newPlainText("Private WebRTC pairing code",code)
+            clip.description.extras=PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE",true) }
+            clipboard.setPrimaryClip(clip)
+            Toast.makeText(this,"Private pairing code copied.",Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showRtc(session: RtcSession) {
+        val panel=openLanPanel(if(session.isHost()) "Peer-to-peer room" else "Peer-to-peer join",
+            runtime.game?.name)
+        rtcPanelActive=true
+        lanStatus=panel.status(if(session.isClosed()) "Room closed" else "${session.getPlayers()} connected")
+        if(session.isClosed()) {
+            panel.text(session.detail.ifBlank { "The connection ended. Pair again or use the online relay." })
+            panel.button("Back to rooms",true) { closeLan();showLan() }
+        } else {
+            when(session.stage) {
+                "starting" -> panel.text("Starting trusted WebRTC engine…")
+                "gathering" -> panel.text("Gathering connection candidates. This can take up to 20 seconds…")
+                "offer" -> {
+                    panel.text("1. Share this offer with one friend. They open the same game, join by pasting it and share their answer back.")
+                    val code=session.signal
+                    panel.buttons("Copy offer","Share offer",{shareRtcCode(code,false)},{shareRtcCode(code,true)})
+                    panel.button("Paste friend's answer",true) { rtcAnswerDialog(session) }
+                    panel.text("The offer expires in five minutes. Keep the game open and return within three minutes after sharing.")
+                }
+                "answer" -> {
+                    panel.text("Share this answer back to the host. Ask them to paste it in their active room. Return to the game promptly and wait for connection.")
+                    val code=session.signal
+                    panel.buttons("Copy answer","Share answer",{shareRtcCode(code,false)},{shareRtcCode(code,true)})
+                }
+                "connecting" -> panel.text("Connecting directly using WebRTC… If it cannot connect, retry with TURN or the online relay.")
+                "connected" -> panel.text("Connected to the host. Continue playing.", color=U.accent)
+                "idle" -> if(session.isHost()) {
+                    panel.text("Invite one friend at a time, up to seven guests. Each guest needs the exact same ZIP and active packs.")
+                    if(session.getPlayers()<8) panel.button("Create invite for friend",true) { session.offer() }
+                    else panel.text("Room is full.")
+                }
+            }
+            if(session.detail.isNotBlank()) panel.text(session.detail,color=U.danger)
+            if(session.isHost() && session.stage in setOf("gathering","offer","connecting"))
+                panel.button("Cancel pending invite") { session.cancelOffer() }
+            panel.button("Continue playing") { panel.dialog.dismiss() }
+            panel.button(if(session.isHost()) "End room" else "Leave room") { closeLan();showLan() }
+        }
+        refreshLanStatus()
+        panel.show()
+        panel.dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    private fun rtcAnswerDialog(session: RtcSession) {
+        val panel=openLanPanel("Paste WebRTC answer","From the friend you invited")
+        val input=inviteInput("UGR10A:…",RtcSignal.MAX_CODE)
+        panel.add(input,14)
+        panel.button("Connect friend",true) {
+            runCatching { session.accept(input.text.toString()) }.fold({
+                showRtc(session)
+            },{ input.error=it.message ?: "Invalid answer." })
+        }
+        panel.button("Back") { showRtc(session) }
+        panel.show()
+        panel.dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
     private fun roomDiscovery(): RoomDiscovery = discovery ?: RoomDiscovery(this).also { discovery = it }
 
     private fun showJoinOptions(hostIp: String = "", hostPort: Int? = null) {
@@ -532,6 +657,14 @@ class MainActivity : Activity() {
 
     private fun tryJoin(raw: String, hostIp: String, hostPort: Int?): String? {
         if (fileService?.canJoin() != true) return "Wait for content installation to finish."
+        if (raw.trim().startsWith("UGR10O:")) {
+            if(hostPort!=null) return "WebRTC invitation does not match a nearby LAN room."
+            val offer=runCatching { RtcSignal.validate(raw,requireNotNull(fileService).fingerprint,true) }
+            if(offer.isFailure) return offer.exceptionOrNull()?.message ?: "Invalid WebRTC offer."
+            rtcSetup(false,offer.getOrThrow())
+            return null
+        }
+        if (raw.trim().startsWith("UGR10A:")) return "This is an answer. The host must paste it in the active peer-to-peer room."
         if (raw.trim().startsWith("UGR9:")) {
             if (hostPort != null) return "Online invitation does not match a nearby LAN room."
             val invite = runCatching { RemoteInvite.parse(raw.trim()) }.getOrNull()
@@ -584,7 +717,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun inviteInput(placeholder: String) = EditText(this).apply {
+    private fun inviteInput(placeholder: String, limit: Int = 512) = EditText(this).apply {
             hint = placeholder
             setTextColor(U.ink); setHintTextColor(U.muted)
             background = U.panel(this@MainActivity,U.surfaceHigh,12,U.stroke)
@@ -592,12 +725,12 @@ class MainActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
                 android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 3; maxLines = 5
-            filters = arrayOf(android.text.InputFilter.LengthFilter(512))
+            filters = arrayOf(android.text.InputFilter.LengthFilter(limit))
     }
 
     private fun joinDialog(hostIp: String = "", hostPort: Int? = null) {
-        val panel = openLanPanel("Paste invitation", if (hostPort != null) "$hostIp:$hostPort" else "Local UGR5 or online UGR9")
-        val input = inviteInput("UGR5:… or UGR9:…")
+        val panel = openLanPanel("Paste invitation", if (hostPort != null) "$hostIp:$hostPort" else "LAN, relay or WebRTC offer")
+        val input = inviteInput("UGR5:… / UGR9:… / UGR10O:…",RtcSignal.MAX_CODE)
         panel.add(input,14)
         panel.button("Join room",true) {
             val problem = tryJoin(input.text.toString(),hostIp,hostPort)
@@ -914,7 +1047,7 @@ class MainActivity : Activity() {
         // Allow a short trip to the share sheet or Wi-Fi settings. No background service.
         uiHandler.removeCallbacks(backgroundRoomTimeout)
         if (isFinishing || rendererGone) closeLan()
-        else if (lan != null) uiHandler.postDelayed(backgroundRoomTimeout, 60_000L)
+        else if (lan != null) uiHandler.postDelayed(backgroundRoomTimeout, if (lan is RtcSession) 180_000L else 60_000L)
         super.onStop()
     }
     override fun onSaveInstanceState(outState: Bundle) {

@@ -1,9 +1,9 @@
 # Universal Game Runner — AI Game Development Guide
 
-**Target:** Universal Game Runner **v0.9.0** (Android)
+**Target:** Universal Game Runner **v0.10.0** (Android)
 **Game SDK:** JavaScript API v1  
 **Purpose:** Give this document to a coding AI before asking it to generate a game for the runner. It describes the existing implementation, not a proposed future platform.  
-**Platform scope:** Offline single-player, private LAN and online rooms, and user-approved HTTPS/WSS access for imported games/apps. Online rooms require a trusted, reachable TLS relay, not a built-in cloud service. No accounts, public matchmaking, cloud saves or native controller integration.
+**Platform scope:** Offline single-player, private LAN, online relay and WebRTC rooms, and user-approved HTTPS/WSS access for imported games/apps. Online relay rooms require a trusted, reachable TLS relay. WebRTC peer-to-peer rooms use manual offer/answer signaling with optional STUN/TURN. No permanent UGR server is needed for direct paths. No accounts, public matchmaking, cloud saves or native controller integration.
 
 > **For an AI generating a game:** Treat the compatibility rules and API contracts below as requirements. Produce a complete, playable, mobile-friendly, self-contained HTML or ZIP package. Do not invent native methods, assume internet access, or claim device testing that was not performed. A game does not require the SDK unless it needs the runner's native saves, haptics, device capabilities, file export, content packs or native multiplayer messaging.
 
@@ -44,7 +44,7 @@ These observations establish a useful baseline, **not** guaranteed compatibility
 | Service workers / PWA caching | Do not depend on them; service worker networking is blocked |
 | localStorage / IndexedDB | Per-origin browser storage; generally suitable for local progress, subject to WebView support and storage behavior |
 | Native SDK storage and haptics | Optional SDK v1; explicit bounds and methods in §5 |
-| LAN and online multiplayer | Available only to a ZIP declaring `multiplayer: true` and implementing the runner's game messaging API; online requires a reachable relay |
+| LAN, online relay and WebRTC multiplayer | Available only to a ZIP declaring `multiplayer: true` and implementing the native message API; relay mode requires a reachable relay and WebRTC may need TURN |
 | HTTPS APIs, CDN assets, WSS | Optional, only after explicit per-game user approval; normal browser CORS/TLS rules apply |
 | Public matchmaking, cloud saves, generic native networking | No built-in service or native API |
 | WebGPU | Optional. Tested on one Android device. Probe the adapter and device, then keep a working fallback (§4.4). |
@@ -273,18 +273,19 @@ UGR exposes a low-level native bridge for imported games on compatible WebViews.
 
 Native methods are asynchronous except the properties and the LAN methods noted above. Handle rejected promises. Ordinary SDK requests time out after 6 seconds, may be rejected above 40 requests per second, and the helper limits pending requests to 16 and request size to 32,768 UTF-8 bytes. File transfer exceptions are described in §7.1. Treat these as ceilings, not a throughput target.
 
-The actual capability fields in v0.9.0 are:
+The actual capability fields in v0.10.0 are:
 
 ```json
 {
   "apiVersion": 1,
-  "runnerVersion": "0.9.0",
+  "runnerVersion": "0.10.0",
   "platform": "android",
   "androidApi": 33,
   "screenWidthDp": 360,
   "screenHeightDp": 780,
   "lan": false,
   "onlineMultiplayer": false,
+  "peerToPeer": false,
   "internetAccess": false,
   "fileExport": true,
   "contentPacks": true,
@@ -298,7 +299,7 @@ The actual capability fields in v0.9.0 are:
 }
 ```
 
-The example API level, dimensions and capability flags above are illustrative. `lan` and `onlineMultiplayer` indicate the availability of native messaging for the current game, not relay reachability. `internetAccess` is the game’s web permission; it is independent of native rooms. Older versions may omit the new fields. Actual values are device/game dependent. The dimensions are Android dp, not actual render pixels; use the DOM element's measured size for rendering. `haptics: true` means the API exists, not that the hardware or the user's feedback setting will produce vibration. No FPS, memory, battery, CPU/GPU model or camera information is exposed by this SDK.
+The example API level, dimensions and capability flags above are illustrative. `lan` and `onlineMultiplayer` indicate the availability of native messaging for the current game, not relay reachability. `peerToPeer` means the runner offers WebRTC rooms, not actual direct connectivity. `internetAccess` is the game’s web permission; it is independent of native rooms. Older versions may omit the new fields. Actual values are device/game dependent. The dimensions are Android dp, not actual render pixels; use the DOM element's measured size for rendering. `haptics: true` means the API exists, not that the hardware or the user's feedback setting will produce vibration. No FPS, memory, battery, CPU/GPU model or camera information is exposed by this SDK.
 
 ### 5.2 Persistent progress
 
@@ -386,7 +387,16 @@ Set `"multiplayer": true` in the ZIP's root `game.json` and include/use the SDK 
 
 For LAN, devices import the exact same ZIP and connect to the same Wi-Fi or hotspot with reachable private IPv4 addresses. Open the game → Rooms → Host LAN; guest → Rooms → Join room → Scan QR or paste the invitation. Nearby discovery still requires the private invitation.
 
-For online rooms, both devices need v0.9.0 or compatible newer versions. The host sets up a trusted reachable relay as described in [ONLINE.md](ONLINE.md), then chooses Rooms → Host online and enters the private UGR9R setup code. The guest joins using the ordinary UGR9 invitation, via paste or QR. Do not share the owner setup code with guests or game scripts. The host losing connection ends an online room. Guest reconnection works while the same room exists.
+For online TLS relay rooms, both devices need v0.9.0 or compatible newer versions. The host sets up a trusted reachable relay as described in [ONLINE.md](ONLINE.md), then chooses Rooms → Host online and enters the private UGR9R setup code. The guest joins using the ordinary UGR9 invitation, via paste or QR. Do not share the owner setup code with guests or game scripts. The host losing connection ends an online room. Guest reconnection works while the same room exists.
+
+**WebRTC:** Host chooses Rooms → Host peer-to-peer and shares a UGR10O offer.
+Guest pastes it in Join room, shares a UGR10A answer, and the host pastes it
+into the pending invitation. The native transport uses the same SDK; do not
+implement signaling yourself for native rooms. Each invite is for one guest.
+Direct connectivity is not guaranteed; TURN may be needed. The host phone
+must stay online. See [WEBRTC.md](WEBRTC.md). Guest IDs are opaque, not
+necessarily UUID-shaped. No automatic reconnect after terminal failure.
+Peer-to-peer requires v0.10.0; v0.9.0 already supports native TLS relay.
 
 **Games must not try to create or scan native QR invitations, enter IPs, or implement another native host/join layer.** The credentials stay outside game JS. In-game text such as "Open the runner's Rooms menu to host or join" is enough. Native rooms support both LAN and online without changing the SDK helper. Direct WSS connections to a game's own server are a separate, optional web feature.
 
@@ -401,7 +411,7 @@ For online rooms, both devices need v0.9.0 or compatible newer versions. The hos
   self: "host",         // "host" or opaque guest ID; empty when idle
   host: true,           // Boolean: this device is host
   players: 2,           // Relay seat count, including host
-  transport: "online"  // Optional, "lan" or "online" (v0.9+)
+  transport: "webrtc"  // Optional: "lan", "online", or "webrtc" (v0.10+)
 }
 ```
 
@@ -680,10 +690,10 @@ Attach this Markdown guide and, if available, the repository's `sdk/gamerunner-s
 
 ```text
 Create an ORIGINAL mobile-first HTML5 game for my Android application,
-Universal Game Runner v0.9.0. Follow AI_GAME_DEVELOPMENT_GUIDE.md exactly.
+Universal Game Runner v0.10.0. Follow AI_GAME_DEVELOPMENT_GUIDE.md exactly.
 
 Game: [describe gameplay, controls, theme, visual style, win/loss conditions].
-Mode: [offline single-player / native LAN and online multiplayer / both].
+Mode: [offline single-player / native LAN, online relay and WebRTC multiplayer / both].
 Web internet: [none by default / optional HTTPS or WSS for specified services].
 Orientation: [portrait / landscape / auto].
 Technology: [Canvas 2D / DOM / WebGL 2 / optional WebGPU with fallback].
@@ -707,7 +717,7 @@ If native multiplayer is requested, set multiplayer:true, let the native runner 
 and implement host-authoritative game logic, bounded JSON messaging, sender
 validation, game-specific player limits, reconnect/resync and cleanup. Both
 devices will receive the exact same final ZIP. If native multiplayer is not requested, set multiplayer:false.
-Support both LAN and online native rooms with the same API; the relay is
+Support LAN, online relay and WebRTC native rooms with the same API; the relay or ICE setup is
 configured by the user, not by the game.
 
 Distribute identical enabled packs to all multiplayer players. If packs are requested,
@@ -728,7 +738,7 @@ Return:
 Do not claim actual Android testing if you cannot perform it.
 ```
 
-## Appendix A — SDK helper v1 for v0.9.0 (unchanged)
+## Appendix A — SDK helper v1 for v0.10.0 (unchanged)
 
 Copy the full block into `gamerunner-sdk.js`.
 

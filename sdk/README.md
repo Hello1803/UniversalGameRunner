@@ -1,10 +1,19 @@
-# Universal Game Runner SDK v1 (Runner v0.9.0)
+# Universal Game Runner SDK v1 (Runner v0.10.0)
+
+## v0.10.0 WebRTC
+
+Native WebRTC rooms use the same SDK `lan` message/state/echo API, independent
+of web internet permission. State may include `transport: "webrtc"`.
+`capabilities().peerToPeer` means the launcher offers this transport; real
+network/WebView availability is not guaranteed. See [WebRTC setup](../docs/WEBRTC.md).
+No SDK helper code changes are required.
+
 
 See [file actions and pack API](../CHANGELOG.md) for the new SDK v1 extensions.
 
 This SDK is an optional JavaScript helper for imported HTML/ZIP games. Ordinary
 browser games continue running unchanged. Native features require the Android
-runner. Native saves, files, LAN and haptics do not require the internet. Online rooms use an optional trusted relay.
+runner. Native saves, files, LAN and haptics do not require the internet. Online relay rooms use an optional trusted relay; WebRTC rooms use direct paths or optional TURN.
 
 ## Add SDK to your game
 

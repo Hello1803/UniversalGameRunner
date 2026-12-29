@@ -1,4 +1,6 @@
-# Online connectivity (v0.9.0)
+# Online connectivity (introduced in v0.9.0)
+
+For v0.10.0 manual WebRTC rooms, see [WEBRTC.md](WEBRTC.md). The existing TLS relay remains supported.
 
 UGR remains offline-first. Native rooms and a game's web access are **independent**.
 

@@ -291,8 +291,8 @@ class LibraryActivity : Activity() {
         heading.addView(LauncherIcon(this,"lan",U.accent),LinearLayout.LayoutParams(dp(28),dp(28)))
         gap(heading,10);heading.addView(text("Private rooms",19f,U.ink,true))
         add(note,heading,12)
-        add(note,text("Both players need the same ZIP and enabled content packs. LAN rooms need no relay; online rooms use your configured relay.",14f,U.ink),10)
-        add(note,text("Join by QR or paste a private LAN or online invitation.",12f,U.muted))
+        add(note,text("Players need the same ZIP and enabled packs. Choose Wi-Fi, online relay or WebRTC peer-to-peer.",14f,U.ink),10)
+        add(note,text("Join by QR or paste invitations. WebRTC uses offer and answer codes.",12f,U.muted))
         add(page,note,24)
         add(page,text("Multiplayer games",19f,U.ink,true),14)
         val lan=games.filter{it.multiplayer}
@@ -310,14 +310,15 @@ class LibraryActivity : Activity() {
             gap(top,12)
             val info=column()
             add(info,text(game.name,18f,U.ink,true).apply{maxLines=2},5)
-            add(info,text("v${game.version} · LAN / Online",12f,U.muted))
+            add(info,text("v${game.version} · LAN / Online / P2P",12f,U.muted))
             top.addView(info,LinearLayout.LayoutParams(0,-2,1f))
             add(card,top,14)
             val actions=row()
             actions.addView(control("Host LAN",true){launch(game,"host")},LinearLayout.LayoutParams(0,dp(46),1f));gap(actions,8)
             actions.addView(control("Find rooms"){launch(game,"find")},LinearLayout.LayoutParams(0,dp(46),1f))
             add(card,actions,10)
-            add(card,control("Host online"){launch(game,"online_host")},8)
+            add(card,control("Host online (relay)"){launch(game,"online_host")},8)
+            add(card,control("Host peer-to-peer"){launch(game,"rtc_host")},8)
             add(card,control("Join room"){launch(game,"join")})
             add(page,card,14)
         }
@@ -341,7 +342,7 @@ class LibraryActivity : Activity() {
             changes.apply();message("Recently played cleared.")
         },8)
         add(page,tools,18)
-        add(page,text("Game Runner  v0.9.0",15f,U.muted,true),6)
+        add(page,text("Game Runner  v0.10.0",15f,U.muted,true),6)
         add(page,text("HTML / ZIP · Android WebView · LAN & online multiplayer",13f,U.muted))
     }
 

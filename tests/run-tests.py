@@ -35,6 +35,10 @@ def main():
         for name in ["importer.CoreTest","importer.UpgradeTest","compat.CompatibilityTest","importer.PackTest","runtime.NetworkPolicyTest"]:
             run([java,"-cp",classes,"com.gamerunner."+name],cwd=work)
         for script in sorted((ROOT/"tests").glob("*-test.js")):
+            if script.name=="webrtc-browser-test.js": continue  # Optional real Chromium integration test.
+            # RTC protocol simulation loads the actual trusted application asset.
+            if script.name=="rtc-protocol-test.js":
+                run(["node",script],cwd=ROOT);continue
             run(["node",script],cwd=work)
         key=work/"lan.p12"
         run(["keytool","-genkeypair","-alias","host","-keyalg","EC","-groupname","secp256r1","-dname","CN=UGR Test","-validity","3","-storetype","PKCS12","-keystore",key,"-storepass","testpass","-keypass","testpass","-noprompt"])
