@@ -12,7 +12,7 @@ import java.util.logging.Logger;
 import java.util.logging.Level;
 
 /** Bounded, authenticated TLS relay. Invitations and resume tokens stay native. */
-public final class LanSession implements Closeable {
+public final class LanSession implements RoomSession {
     public interface Listener {
         void state(String state, String self, boolean host, int players);
         void message(String sender, String payload);

@@ -1,18 +1,18 @@
 # Universal Game Runner — AI Game Development Guide
 
-**Target:** Universal Game Runner **v0.8.0** (Android)  
+**Target:** Universal Game Runner **v0.9.0** (Android)
 **Game SDK:** JavaScript API v1  
 **Purpose:** Give this document to a coding AI before asking it to generate a game for the runner. It describes the existing implementation, not a proposed future platform.  
-**Platform scope:** Offline single-player games and opt-in local-network multiplayer; no internet game mode, cloud backend, accounts, matchmaking service, or native controller integration.
+**Platform scope:** Offline single-player, private LAN and online rooms, and user-approved HTTPS/WSS access for imported games/apps. Online rooms require a trusted, reachable TLS relay, not a built-in cloud service. No accounts, public matchmaking, cloud saves or native controller integration.
 
-> **For an AI generating a game:** Treat the compatibility rules and API contracts below as requirements. Produce a complete, playable, mobile-friendly, self-contained HTML or ZIP package. Do not invent native methods, assume internet access, or claim device testing that was not performed. A game does not require the SDK unless it needs the runner's native saves, haptics, device capabilities, file export, content packs or LAN messaging.
+> **For an AI generating a game:** Treat the compatibility rules and API contracts below as requirements. Produce a complete, playable, mobile-friendly, self-contained HTML or ZIP package. Do not invent native methods, assume internet access, or claim device testing that was not performed. A game does not require the SDK unless it needs the runner's native saves, haptics, device capabilities, file export, content packs or native multiplayer messaging.
 
 ## Quick start for a coding AI
 
 1. Build a touch-first, offline game. Use Canvas 2D for 2D games and WebGL 2 as the starting point for 3D. Keep WebGPU optional.
 2. Package the playable files with a root `index.html` and `game.json` (§3). Bundle dependencies, models, workers and licenses locally.
 3. For native features, copy **Appendix A** into `gamerunner-sdk.js` and load it first (§5). Both old and updated helpers report version 1. Check the actual methods and capabilities.
-4. For LAN, read §6 before designing game state. Everyone needs the identical base ZIP and identical enabled pack ZIPs.
+4. For LAN or online rooms, read §6 before designing game state. Everyone needs the identical base ZIP and identical enabled pack ZIPs.
 5. Use §7 for testing, §7.1 for files and packs, and §8 for a ready-to-copy prompt.
 
 ## 1. What the runner is
@@ -44,8 +44,9 @@ These observations establish a useful baseline, **not** guaranteed compatibility
 | Service workers / PWA caching | Do not depend on them; service worker networking is blocked |
 | localStorage / IndexedDB | Per-origin browser storage; generally suitable for local progress, subject to WebView support and storage behavior |
 | Native SDK storage and haptics | Optional SDK v1; explicit bounds and methods in §5 |
-| LAN multiplayer | Available only to a ZIP declaring `multiplayer: true` and implementing the runner's game messaging API |
-| Internet, CDNs, server-side APIs, WebSocket servers, remote matchmaking, cloud saves | Not part of the runtime contract; do not require them |
+| LAN and online multiplayer | Available only to a ZIP declaring `multiplayer: true` and implementing the runner's game messaging API; online requires a reachable relay |
+| HTTPS APIs, CDN assets, WSS | Optional, only after explicit per-game user approval; normal browser CORS/TLS rules apply |
+| Public matchmaking, cloud saves, generic native networking | No built-in service or native API |
 | WebGPU | Optional. Tested on one Android device. Probe the adapter and device, then keep a working fallback (§4.4). |
 | Shared memory and threaded WASM | Cross-origin isolation was off on the tested phone. Provide a single-threaded path. |
 | User-selected files | Standard HTML file input, single or multiple. Use the updated SDK for saving and sharing Blobs. |
@@ -62,7 +63,7 @@ Prefer Canvas or a small DOM game when 3D is not essential. Do not choose a heav
 
 A single `.html` or `.htm` file can contain HTML, inline CSS, inline scripts and embedded/data-URI assets. Keep it self-contained. The importer copies only the selected file, not neighboring files on the phone. A relative link to a separate `game.js`, stylesheet, model or image will be missing unless the game is packaged as ZIP.
 
-Use this format for small offline games. A standalone HTML import cannot opt into native LAN multiplayer because the LAN manifest is part of ZIP packaging. If using the optional native SDK in a single-file game, the exact helper must be included inline; ZIP is cleaner.
+Use this format for small offline games. A standalone HTML import cannot opt into native multiplayer because the multiplayer manifest is part of ZIP packaging. If using the optional native SDK in a single-file game, the exact helper must be included inline; ZIP is cleaner.
 
 ### 3.2 ZIP — recommended for most games
 
@@ -84,7 +85,7 @@ my-game.zip
 
 A single wrapper directory is accepted. Put the files directly at the ZIP root where possible, with an explicit manifest to avoid ambiguity. Paths inside the archive are case-sensitive on Android. Use forward slashes, safe filenames, and exact capitalization. Do not include absolute paths, traversal segments such as `..` in archive entry names, symlinks, duplicate ZIP paths, or an APK inside the package. Relative links such as `../assets/image.png` between valid files inside the package are allowed when they resolve within the game.
 
-The v0.8 importer tries the explicit manifest entry, then a root `index.html` or `index.htm`, then an unambiguous root HTML page or nested index/page. If several candidate pages are ambiguous, the import is rejected rather than guessing. A nested entry is supported; relative resource paths must still resolve correctly. Sibling asset directories are preserved. Use a root `game.json` with explicit entry to make behavior deterministic.
+The importer introduced in v0.8 tries the explicit manifest entry, then a root `index.html` or `index.htm`, then an unambiguous root HTML page or nested index/page. If several candidate pages are ambiguous, the import is rejected rather than guessing. A nested entry is supported; relative resource paths must still resolve correctly. Sibling asset directories are preserved. Use a root `game.json` with explicit entry to make behavior deterministic.
 
 ### 3.3 Exact manifest schema
 
@@ -108,7 +109,7 @@ The v0.8 importer tries the explicit manifest entry, then a root `index.html` or
 | `version` | Game version string, maximum stored length 40 characters; not the runner version |
 | `entry` | Relative HTML/HTM file path inside the ZIP; use `index.html` normally |
 | `orientation` | Exactly `auto`, `portrait`, or `landscape`; default `auto` |
-| `multiplayer` | Boolean; default false; enable only when the game implements LAN behavior |
+| `multiplayer` | Boolean; default false; enable only when the game implements native multiplayer behavior |
 | `thumbnail` | Optional bundled PNG, JPEG or WebP path, no more than 8 MiB; omit if the file does not exist |
 
 Do not add fictional fields such as `permissions`, `internet`, `memoryLimit`, `networkMode`, `playerLimit` or `sdkVersion` and expect the runtime to act on them. Additional game settings belong in the game's own JSON or JavaScript; enforce that game's player limit in game logic.
@@ -127,7 +128,7 @@ Do not add fictional fields such as `permissions`, `internet`, `memoryLimit`, `n
 
 These are importer ceilings rather than recommended game sizes. Prefer significantly smaller packages suitable for phones. Do not bundle development caches, `node_modules`, screenshots, redundant source maps, build artifacts that aren't used, or unnecessarily large textures/audio.
 
-### 3.5 Offline assets and modules
+### 3.5 Offline assets, optional internet and modules
 
 Use local files:
 
@@ -145,9 +146,11 @@ const data = await fetch("./assets/level.json").then(response => {
 });
 ```
 
-Use top-level `await` only in modules or an async function. If using Three.js or another library, bundle a legitimate local copy of the needed distribution; also fix all addon and transitive import paths. Do not reference CDN URLs, Google Fonts, remote image/audio URLs, package registries, or bare package imports that require a build tool. A prefix such as `https://game-....invalid` is assigned per installed game; never hardcode it.
+Use top-level `await` only in modules or an async function. If using Three.js or another library, bundle a legitimate local copy of the needed distribution; also fix all addon and transitive import paths. For offline games, do not reference CDNs, Google Fonts or remote media. Do not use bare package imports that require a build tool in either mode. A prefix such as `https://game-....invalid` is assigned per installed game; never hardcode it.
 
-Examples of unsupported approaches:
+Offline games must bundle all needed assets. Starting in v0.9, users may enable internet for a particular imported game/app in the library or gameplay menu. New imports default to off; the grant is scoped to exact package bytes and not set by manifest. The game can check `(await sdk.capabilities()).internetAccess === true` if it includes the SDK. Grant changes reload gameplay and close rooms. An internet-enabled app can use ordinary HTTPS subresource requests, fetch/XHR, and WSS with standard browser CORS and TLS checks. The generated local HTTPS origin varies per install; a remote API must allow the origin appropriately. Never hardcode API secrets or request broad CORS just for convenience. Handle denied permission, no network, API errors, and outdated WebViews gracefully. Cleartext HTTP/WS, external top-level navigation, external frames, service workers, and native CORS-bypass proxies are not supported. See [ONLINE.md](ONLINE.md).
+
+Examples of approaches unsupported **offline** (the first two can work online with permission and compatible endpoints; Node.js APIs remain unsupported):
 
 ```js
 // DON'T: these require network access or a non-browser environment
@@ -171,7 +174,7 @@ An AI that cannot download/create a required asset must not silently fabricate a
 - Use Pointer Events, `touch-action: none` on the gameplay surface or relevant controls, and track independent pointer IDs for joystick + aim/action. Handle `pointercancel`/`pointerup` and clear held input on pause, blur and visibility changes.
 - Avoid long-press-only controls, tiny targets, interactions requiring a mouse hover, stuck input after interruptions and page scrolling during active touch gameplay.
 - Start audio after an explicit user gesture. Do not assume autoplay or request camera, microphone or system permissions.
-- Provide an in-game settings/pause/restart UI when needed; the runner supplies native navigation, reload, exit and the LAN room screen. Do not try to recreate or replace native LAN dialogs in JavaScript.
+- Provide an in-game settings/pause/restart UI when needed; the runner supplies native navigation, reload, exit and the native room screen. Do not try to recreate or replace native room dialogs in JavaScript.
 
 ### 4.2 Performance guidelines (not platform guarantees)
 
@@ -179,7 +182,7 @@ An AI that cannot download/create a required asset must not silently fabricate a
 - Prefer a 30–60 FPS target on ordinary phones. Cap render DPR or pixel scale (start around 1–1.5 for demanding 3D); resize the render target as needed. A user can lower quality if performance is poor.
 - In 3D, minimize draw calls using shared materials, batching, instancing or merged static geometry. Avoid thousands of distinct mesh objects rendered separately. Cull offscreen objects, limit shadows, use simple lighting and smaller textures, and avoid unnecessary full-screen postprocessing.
 - In 2D, cache reusable sprites, pool frequently created entities and avoid per-frame DOM rebuilding, excessive allocations or expensive pixel readbacks.
-- Pause or reduce work when the page is not visible. Save important progress at meaningful milestones; do not write to storage or send LAN messages for every render frame.
+- Pause or reduce work when the page is not visible. Save important progress at meaningful milestones; do not write to storage or send multiplayer messages for every render frame.
 - Test memory, thermal behavior and gameplay on real phones; no particular FPS is guaranteed. The user's earlier tests obtained stable 60 FPS for 1,000 instanced cubes and approximately 50 FPS at 50,000 moving instanced cubes on one device (DPR 1, simple benchmark), but real scenes with physics, lighting and assets cost more. These are measurements of one benchmark, not a target object count for every game.
 
 ### 4.3 Lifecycle and saves
@@ -270,17 +273,19 @@ UGR exposes a low-level native bridge for imported games on compatible WebViews.
 
 Native methods are asynchronous except the properties and the LAN methods noted above. Handle rejected promises. Ordinary SDK requests time out after 6 seconds, may be rejected above 40 requests per second, and the helper limits pending requests to 16 and request size to 32,768 UTF-8 bytes. File transfer exceptions are described in §7.1. Treat these as ceilings, not a throughput target.
 
-The actual capability fields in v0.8.0 are:
+The actual capability fields in v0.9.0 are:
 
 ```json
 {
   "apiVersion": 1,
-  "runnerVersion": "0.8.0",
+  "runnerVersion": "0.9.0",
   "platform": "android",
   "androidApi": 33,
   "screenWidthDp": 360,
   "screenHeightDp": 780,
   "lan": false,
+  "onlineMultiplayer": false,
+  "internetAccess": false,
   "fileExport": true,
   "contentPacks": true,
   "nativeSaves": true,
@@ -293,7 +298,7 @@ The actual capability fields in v0.8.0 are:
 }
 ```
 
-The example API level, dimensions and LAN flag above are illustrative. Actual values are device/game dependent. The dimensions are Android dp, not actual render pixels; use the DOM element's measured size for rendering. `haptics: true` means the API exists, not that the hardware or the user's feedback setting will produce vibration. No FPS, memory, battery, CPU/GPU model or camera information is exposed by this SDK.
+The example API level, dimensions and capability flags above are illustrative. `lan` and `onlineMultiplayer` indicate the availability of native messaging for the current game, not relay reachability. `internetAccess` is the game’s web permission; it is independent of native rooms. Older versions may omit the new fields. Actual values are device/game dependent. The dimensions are Android dp, not actual render pixels; use the DOM element's measured size for rendering. `haptics: true` means the API exists, not that the hardware or the user's feedback setting will produce vibration. No FPS, memory, battery, CPU/GPU model or camera information is exposed by this SDK.
 
 ### 5.2 Persistent progress
 
@@ -359,18 +364,19 @@ if (window.GameRunnerSDK?.available) {
 
 Valid styles: `"tap"`, `"success"`, `"error"`. The argument defaults to `"tap"`. Haptic feedback is rate-limited to one request per 250 ms and requires a foreground game; Android user settings can disable it. A false return is normal. It is not a custom vibration-pattern API and must not be required for gameplay.
 
-## 6. Native LAN multiplayer — crucial implementation rules
+## 6. Native LAN and online multiplayer — crucial implementation rules
 
 ### 6.1 What the runner provides
 
-- An encrypted local-network relay and native discovery, QR invitation, host/join and leave UI.
-- TLS transport with a pinned host certificate and a private high-entropy invitation credential.
+- The existing encrypted local-network relay and native discovery, QR invitation, host/join and leave UI.
+- Online rooms using the same native API over a trusted, publicly reachable TLS relay. Friends can use different networks. No separate web-internet grant is required.
+- LAN pins the host certificate; online pins the relay certificate. Both use a private high-entropy invitation credential. Online traffic is encrypted to the relay, not end-to-end between players; the relay operator can read or alter game messages.
 - Up to **one host and seven guests** (eight total relay seats). The game decides its actual player count. A two-player board game should not pretend all relay clients are active players.
 - Host identity string `"host"`; guests receive opaque UUID-like identifiers. These are session identifiers, not user accounts.
 - A short reconnect window and reserved guest seat, retaining a guest ID when resumed successfully.
 - A per-game package fingerprint check: both phones must import the **exact same ZIP bytes**. Same filenames and source content are not sufficient if the ZIP was repacked differently. Distribute one built ZIP to everyone, and update every phone with that same archive after changing a game.
 
-The runner supplies transport, not gameplay. It has **no** automatic multiplayer logic, turn validation, player names, team assignment, game lobbies inside JavaScript, synchronized clocks, host election, room matching across the internet, cloud state, RPC methods, unicast routing API or custom network endpoint API.
+The runner supplies transport, not gameplay. It has **no** automatic multiplayer logic, turn validation, player names, team assignment, game lobbies inside JavaScript, synchronized clocks, host election, public matchmaking, cloud state, RPC methods, unicast routing API or custom network endpoint API.
 
 ### 6.2 Required packaging and joining
 
@@ -378,9 +384,11 @@ Set `"multiplayer": true` in the ZIP's root `game.json` and include/use the SDK 
 
 **Before joining**, enable the same compatible packs on each phone. The runner includes each enabled ZIP fingerprint in ID order. Sharing the base game excludes packs. Leave the room before changing packs.
 
-Both devices install a compatible runner (v0.8.0 recommended), import the exact same ZIP and connect to the same Wi-Fi network or hotspot with reachable private IPv4 addresses. Host opens the game → native LAN button → Host room. Guest opens the same game → LAN → Join room → Scan QR or paste the invitation. Discovery can locate nearby compatible rooms, but the private invitation is still required. Host and guest can minimize briefly to share an invitation; there is no persistent background server.
+For LAN, devices import the exact same ZIP and connect to the same Wi-Fi or hotspot with reachable private IPv4 addresses. Open the game → Rooms → Host LAN; guest → Rooms → Join room → Scan QR or paste the invitation. Nearby discovery still requires the private invitation.
 
-**Games must not try to create or scan QR invitations, enter IPs, open sockets, or implement another native host/join layer.** The credential must stay outside game JS. In-game text such as "Open the runner's LAN menu to host or join" is enough.
+For online rooms, both devices need v0.9.0 or compatible newer versions. The host sets up a trusted reachable relay as described in [ONLINE.md](ONLINE.md), then chooses Rooms → Host online and enters the private UGR9R setup code. The guest joins using the ordinary UGR9 invitation, via paste or QR. Do not share the owner setup code with guests or game scripts. The host losing connection ends an online room. Guest reconnection works while the same room exists.
+
+**Games must not try to create or scan native QR invitations, enter IPs, or implement another native host/join layer.** The credentials stay outside game JS. In-game text such as "Open the runner's Rooms menu to host or join" is enough. Native rooms support both LAN and online without changing the SDK helper. Direct WSS connections to a game's own server are a separate, optional web feature.
 
 ### 6.3 Exact room events
 
@@ -392,11 +400,12 @@ Both devices install a compatible runner (v0.8.0 recommended), import the exact 
   state: "connected",   // "connected", "reconnecting", or "disconnected"
   self: "host",         // "host" or opaque guest ID; empty when idle
   host: true,           // Boolean: this device is host
-  players: 2            // Relay seat count, including host
+  players: 2,           // Relay seat count, including host
+  transport: "online"  // Optional, "lan" or "online" (v0.9+)
 }
 ```
 
-Initial/default inactive state is disconnected, self empty, host false, players 0. A connected host alone can have players 1. Players is a seat count, not an identity roster and not evidence that all seats are currently responsive; a disconnected guest can temporarily retain a reserved seat.
+Do not require the optional transport property for older versions. Initial/default inactive state is disconnected, self empty, host false, players 0. A connected host alone can have players 1. Players is a seat count, not an identity roster and not evidence that all seats are currently responsive; a disconnected guest can temporarily retain a reserved seat.
 
 Relayed game message event:
 
@@ -421,7 +430,7 @@ Do not assume event types not listed above. No distinct native `playerJoined`, `
 ```js
 const sdk = window.GameRunnerSDK;
 if (!sdk?.lan.available) {
-  // Display LAN unavailable, offer offline play if the game supports that.
+  // Display native multiplayer unavailable, offer offline play if the game supports that.
 } else {
   const unsubscribe = sdk.lan.subscribe(event => {
     if (event.type === "state") {
@@ -527,7 +536,7 @@ If a game fails:
 1. Library → the game's overflow menu → Check compatibility.
 2. Verify entry page, actual filenames, relative/module imports, asset files and package structure.
 3. Launch the game → native Menu → Game diagnostics. Check script errors, resource 404 for missing local files, 403 for blocked paths/network, 405 for unsupported local methods, and other warnings.
-4. Fix the source/game ZIP, then use package update under the same installed game to preserve existing progress when applicable. Distribute the exact updated ZIP to all LAN players.
+4. Fix the source/game ZIP, then use package update under the same installed game to preserve existing progress when applicable. Distribute the exact updated ZIP to all multiplayer players.
 5. Review logs before copying or sharing; game console output could contain private game data. Never include invitation credentials.
 
 ### AI output checklist (check before delivering a game)
@@ -543,19 +552,20 @@ If a game fails:
 - [ ] If using SDK: exact helper, optional feature checks, safe Promise handling, save quota/JSON compliance.
 - [ ] For optional WebGPU, test device creation, output correctness, fallback and recovery. Report the backend actually used.
 - [ ] Test picker cancellation, saving, sharing and reopening an exported file when relevant.
-- [ ] Test pack enable, disable, removal, mismatched versions and LAN with mismatched packs when relevant.
-- [ ] If multiplayer is enabled, check native LAN join/host UI, host-authoritative messages, game-enforced seat count, valid packet bounds, echo handling, reconnect/resync and disconnect behavior.
+- [ ] Test pack enable, disable, removal, mismatched versions and native rooms with mismatched packs when relevant.
+- [ ] If multiplayer is enabled, check native LAN and online join/host UI, host-authoritative messages, game-enforced seat count, valid packet bounds, echo handling, reconnect/resync and disconnect behavior.
 - [ ] No unsupported online features, service worker dependence, camera/microphone request, custom native APIs, invented permissions, or required physical input.
 - [ ] Include simple installation/control instructions and note any unverified feature (especially 3D/WebAssembly/WebView/device variance).
 - [ ] If AI can run local tests, validate expected files and ZIP contents; report precisely what was tested rather than claiming Android testing.
 
 ### Phone acceptance tests
 
-Import the new package and test it with the runner, not just in a desktop browser. Game launch, touch controls (including simultaneous touches), responsive layout, local media, persistence across reopening, Wi-Fi-off/airplane-mode single-player, pause/resume/restart, and 10–15 minutes of uninterrupted play are good baseline tests. For LAN, test on two phones with the *same* ZIP, verify authoritative moves, reset/rematch, joining and leaving, temporarily lose guest Wi-Fi, reconnect and confirm the existing match is restored. LAN needs local Wi-Fi even when internet is unavailable.
+Import the new package and test it with the runner, not just in a desktop browser. Game launch, touch controls (including simultaneous touches), responsive layout, local media, persistence across reopening, Wi-Fi-off/airplane-mode single-player, pause/resume/restart, and 10–15 minutes of uninterrupted play are good baseline tests. For LAN, test on two phones with the *same* ZIP, verify authoritative moves, reset/rematch, joining and leaving, temporarily lose guest Wi-Fi, reconnect and confirm the existing match is restored. LAN needs local Wi-Fi even when internet is unavailable. For online rooms, repeat on distinct networks with the trusted relay; also verify host disconnect ends the room. Test any internet-dependent game with access off, on, then revoked, and handle network/CORS errors.
 
 For reference, the project's shipped examples include:
 - `examples/zip-smoke.zip` — asset loading, WASM/dedicated worker, localStorage and offline behavior.
 - `examples/lan-tic-tac-toe.zip` — existing game-defined host-authoritative board logic via the raw LAN bridge.
+- `examples/online-check.zip` — opt-in HTTPS/WSS diagnostics.
 - `examples/sdk-lab.zip` — native SDK capability, save, haptic and LAN testing.
 - `examples/compat-clean.zip` and `examples/compat-warnings.zip` — known good nested import and intentional compatibility errors.
 
@@ -670,33 +680,37 @@ Attach this Markdown guide and, if available, the repository's `sdk/gamerunner-s
 
 ```text
 Create an ORIGINAL mobile-first HTML5 game for my Android application,
-Universal Game Runner v0.8.0. Follow AI_GAME_DEVELOPMENT_GUIDE.md exactly.
+Universal Game Runner v0.9.0. Follow AI_GAME_DEVELOPMENT_GUIDE.md exactly.
 
 Game: [describe gameplay, controls, theme, visual style, win/loss conditions].
-Mode: [offline single-player / LAN multiplayer / both].
+Mode: [offline single-player / native LAN and online multiplayer / both].
+Web internet: [none by default / optional HTTPS or WSS for specified services].
 Orientation: [portrait / landscape / auto].
 Technology: [Canvas 2D / DOM / WebGL 2 / optional WebGPU with fallback].
 Files: [none / choose files / export / share].
 Content packs: [none / supported formats, target gameId and exact version].
 
-The game must run fully offline on Android WebView. Bundle every asset and
-library, use exact local relative references, and require no server, CDN,
-account, cloud API, service worker or desktop keyboard/mouse. Use original
+Unless web internet is explicitly requested, the game must run fully offline
+on Android WebView. Bundle assets and libraries using local relative paths.
+If internet is requested, handle the user denying permission and normal
+HTTPS/WSS, CORS and connectivity failures; do not require native proxies.
+Do not require a service worker or desktop keyboard/mouse. Use original
 or appropriately licensed art and code. Provide responsive touch controls.
 
 Deliver a complete ready-to-import ZIP rooted at game.json and index.html
 (or an explicitly declared HTML entry). Include valid manifest fields,
 all scripts/styles/assets, and a local cover image only if the file exists.
 Use the exact GameRunnerSDK helper in the guide/repo only when file export, content packs, native saves,
-haptics, capabilities or LAN are required. Do not invent native APIs.
+haptics, capabilities or native rooms are required. Do not invent native APIs.
 
-If LAN is requested, set multiplayer:true, let the native runner host/join,
+If native multiplayer is requested, set multiplayer:true, let the native runner host/join,
 and implement host-authoritative game logic, bounded JSON messaging, sender
 validation, game-specific player limits, reconnect/resync and cleanup. Both
-devices will receive the exact same final ZIP. If LAN is not requested, set
-multiplayer:false and make all gameplay work with no network.
+devices will receive the exact same final ZIP. If native multiplayer is not requested, set multiplayer:false.
+Support both LAN and online native rooms with the same API; the relay is
+configured by the user, not by the game.
 
-Distribute identical enabled packs to all LAN players. If packs are requested,
+Distribute identical enabled packs to all multiplayer players. If packs are requested,
 include a sample data-only expansion and validate its data before use.
 For file input use standard HTML controls. For document export or sharing
 use the updated SDK files API and handle cancellation and the 32 MiB limit.
@@ -714,7 +728,7 @@ Return:
 Do not claim actual Android testing if you cannot perform it.
 ```
 
-## Appendix A — SDK helper v1 for v0.8.0
+## Appendix A — SDK helper v1 for v0.9.0 (unchanged)
 
 Copy the full block into `gamerunner-sdk.js`.
 

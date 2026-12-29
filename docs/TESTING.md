@@ -1,12 +1,12 @@
 # Validation and tests
 
-## v0.8.0 verification
+## v0.9.0 verification
 
-See [the v0.8 checklist](../CHANGELOG-v0.8.md). Run the commands below plus
-the additional PackTest and Node scripts included in the command block.
-The Java tests and Node simulations passed here. The APK build stopped at
-the Gradle distribution download. Android file callbacks, storage, camera,
-LAN behavior and the original photo editor remain unverified on device.
+The standalone tests exercise importer/upgrade/compatibility and content packs,
+the unchanged JS SDK with mocked bridges, TLS pinning, the internet policy,
+and the real Python relay with Java host and guest clients on loopback.
+All of the standalone tests passed; live LAN socket exchange was skipped because the build environment had no private IPv4 interface. Gradle 8.13 `assembleDebug` also completed successfully with Android platform/build-tools 36.0.0 and the available Java 21 compiler modules. The APK was not installed on an Android device; WebView behavior and two-phone WAN tests remain necessary. Build your own APK with the same signing key as the installed version.
+See [ONLINE.md](ONLINE.md) for the device checklist.
 
 ## Reported Android baseline
 
@@ -30,45 +30,18 @@ The independent third-party games are not redistributed in this repository.
 
 ## Core tests (no Android SDK needed)
 
-Run in the repository root with JDK 17 configured. The Java tests compile
-only standalone Java classes, not Android Kotlin code. Node.js is required
-only for the SDK JavaScript test.
-
-PowerShell:
+From the repository root, with JDK 17+, Node.js, Python 3.10+, OpenSSL and
+keytool available:
 
 ```powershell
-New-Item -ItemType Directory -Force .\test-out | Out-Null
-$sources = @(
-    Get-ChildItem .\app\src\main\java\com\gamerunner\lan -Filter *.java
-    Get-ChildItem .\app\src\main\java\com\gamerunner\importer -Filter *.java
-    Get-ChildItem .\app\src\main\java\com\gamerunner\compat -Filter *.java
-    Get-ChildItem .\tests -Filter *.java
-) | ForEach-Object { $_.FullName }
-javac -d .\test-out $sources
-if ($LASTEXITCODE -ne 0) { throw "Java test compilation failed" }
-java -cp .\test-out com.gamerunner.importer.CoreTest
-java -cp .\test-out com.gamerunner.importer.UpgradeTest
-java -cp .\test-out com.gamerunner.compat.CompatibilityTest
-java -cp .\test-out com.gamerunner.importer.PackTest
-node tests/sdk-test.js
-node tests/files-test.js
-node tests/pathlight-test.js
-node tests/photo-test.js
+python tests/run-tests.py
 ```
 
-Optional TLS transport test (creates a disposable test identity only,
-in ignored test-out; never use this test key for APK signing):
-
-```powershell
-$TestKey = ".\test-out\tls-" + [guid]::NewGuid().ToString("N") + ".p12"
-keytool -genkeypair -alias host -keyalg EC -groupname secp256r1 -dname "CN=UGR Test" -validity 3 -storetype PKCS12 -keystore $TestKey -storepass testpass -keypass testpass -noprompt
-java -cp .\test-out com.gamerunner.lan.SecureLanTest $TestKey
-```
-
-The LAN test may skip real socket exchange if the computer lacks an
-appropriate private IPv4 address. The TLS certificate and invitation checks
-still run. A desktop JVM does not exercise Android Keystore or camera APIs.
-The JS SDK test uses mocked native bridges; phone testing remains necessary.
+The runner unpacks existing fixture ZIPs in a temporary directory, builds the
+standalone Java code, runs JS bridge tests and starts an ephemeral TLS relay.
+It uses temporary TLS certificates and owner keys, not production identities.
+Live LAN exchange may skip if the machine has no private IPv4 address.
+This does not compile Android Kotlin or exercise Android Keystore/camera APIs.
 
 ## Historical v0.7.0 repository packaging checks
 
@@ -97,6 +70,19 @@ workspace; verify them locally with JDK 17 and the configured Android SDK.
    fallback and decline camera permission.
 7. Test offline play, minimize/resume, reload, saved progress and extended
    gameplay stability on actual devices.
+8. Import Online Check. With access off HTTPS/WSS must fail; grant web access,
+   test a CORS-enabled HTTPS endpoint and your WSS echo service; revoke and
+   verify access stops. A different import defaults to off. After package
+   update verify the grant resets. Check file input, export and save/pack
+   behavior in both modes. Test the regular trusted app workflow, not just
+   the diagnostic.
+9. Start your relay as described in ONLINE.md. Test two phones on distinct
+   networks (e.g. Wi-Fi and mobile data) with identical Tic Tac Toe ZIPs and
+   game internet access still off. Confirm moves both ways, guest reconnect
+   and resync, wrong invite/pin rejection, mismatched game/pack rejection,
+   guest leave and host closure. Repeat local LAN without the relay.
+10. Recheck the historical WebGPU diagnostic, photo editor, offline ZIP,
+    native SDK file picker/export, content packs and game storage.
 
 Performance depends on the game and device. Do not advertise universal engine
 or network compatibility. The compatibility scan is bounded/advisory, not

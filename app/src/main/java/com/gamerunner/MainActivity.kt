@@ -34,6 +34,10 @@ import com.gamerunner.runtime.GameRuntime
 import com.gamerunner.lan.LanSession
 import com.gamerunner.lan.AndroidLanIdentity
 import com.gamerunner.lan.RoomInvite
+import com.gamerunner.lan.RoomSession
+import com.gamerunner.lan.RemoteInvite
+import com.gamerunner.lan.RemoteSession
+import com.gamerunner.runtime.InternetAccess
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.PersistableBundle
@@ -45,7 +49,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var runtime: GameRuntime
     private lateinit var layout: LinearLayout
-    private var lan: LanSession? = null
+    private var lan: RoomSession? = null
     private var reply: JavaScriptReplyProxy? = null
     private var lanAvailable = false
     private var lastState = JSONObject().put("type", "state").put("state", "disconnected")
@@ -65,6 +69,7 @@ class MainActivity : Activity() {
     private var lanStatus: TextView? = null
     private var lanContinue: TextView? = null
     private var lanProblem: String? = null
+    private var onlineQrPending = false
     private var scanIp = ""
     private var scanPort: Int? = null
     private var fileService: com.gamerunner.sdk.RunnerFiles? = null
@@ -106,7 +111,7 @@ class MainActivity : Activity() {
             toolbar.addView(title,LinearLayout.LayoutParams(0,-2,1f))
             gap()
             if (runtime.game?.multiplayer == true) {
-                toolbar.addView(U.control(this,"LAN") { showLan() }, LinearLayout.LayoutParams(U.dp(this,57),U.dp(this,44)))
+                toolbar.addView(U.control(this,"Rooms") { showLan() }, LinearLayout.LayoutParams(U.dp(this,66),U.dp(this,44)))
                 gap()
             }
             toolbar.addView(U.control(this,"Exit") { finish() },LinearLayout.LayoutParams(U.dp(this,55),U.dp(this,44)))
@@ -139,6 +144,8 @@ class MainActivity : Activity() {
                 if (!lanAvailable) showLan()
                 else when (launchAction) {
                     "host" -> confirmHost()
+                    "online_host" -> onlineHostDialog()
+                    "rooms" -> showLan()
                     "find" -> findRooms()
                     "join" -> showJoinOptions()
                     else -> Unit
@@ -164,7 +171,7 @@ class MainActivity : Activity() {
             setSupportMultipleWindows(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             mediaPlaybackRequiresUserGesture = true
-            blockNetworkLoads = true
+            blockNetworkLoads = !runtime.internetEnabled
             setGeolocationEnabled(false)
             builtInZoomControls = false
             displayZoomControls = false
@@ -182,17 +189,25 @@ class MainActivity : Activity() {
         })
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-                val response = runtime.intercept(request.url, request.method)
-                if (response.statusCode >= 400)
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val response = runtime.intercept(request.url, request.method, request.isForMainFrame)
+                if (response != null && response.statusCode >= 400)
                     record("HTTP ${response.statusCode}: ${resourceLabel(request.url)}")
                 return response
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val blocked = !runtime.allows(request.url)
-                if (blocked) record("Offline navigation blocked: ${resourceLabel(request.url)}")
+                if (blocked) record("External navigation blocked: ${resourceLabel(request.url)}")
                 return blocked
+            }
+
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                if (!runtime.allows(android.net.Uri.parse(url))) {
+                    view.stopLoading()
+                    record("Unexpected main-frame navigation blocked")
+                    finish()
+                }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -272,10 +287,10 @@ class MainActivity : Activity() {
         runCatching { reply?.postMessage(data.toString()) }
     }
 
-    private fun newSession(host: Boolean): LanSession {
+    private fun newSession(host: Boolean, online: Boolean = false): RoomSession {
         closeLan()
         val token = generation.incrementAndGet()
-        val session = LanSession(host, requireNotNull(fileService).fingerprint, object : LanSession.Listener {
+        val listener = object : LanSession.Listener {
             private fun ui(action: () -> Unit) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && token == generation.get()) action()
@@ -284,9 +299,15 @@ class MainActivity : Activity() {
             override fun state(state: String, self: String, host: Boolean, players: Int) = ui {
                 lastState = JSONObject().put("type", "state").put("state", state)
                     .put("self", self).put("host", host).put("players", players)
+                    .put("transport", if (online) "online" else "lan")
                 deliver(lastState)
                 refreshLanStatus()
                 if (state == "disconnected") discovery?.stopAdvertising()
+                // Online host's QR becomes available after relay authentication.
+                if (online && host && state == "connected" && lan?.invitation != null && onlineQrPending) {
+                    onlineQrPending = false
+                    if (lanPanel?.dialog?.isShowing == true) showLan()
+                }
             }
             override fun message(sender: String, payload: String) = ui {
                 val value = runCatching { JSONTokener(payload).nextValue() }.getOrElse { payload }
@@ -298,7 +319,10 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, description, Toast.LENGTH_LONG).show()
                 deliver(JSONObject().put("type", "error").put("message", description))
             }
-        })
+        }
+        val fingerprint = requireNotNull(fileService).fingerprint
+        val session: RoomSession = if (online) RemoteSession(host, fingerprint, listener)
+            else LanSession(host, fingerprint, listener)
         lan = session
         return session
     }
@@ -312,6 +336,7 @@ class MainActivity : Activity() {
         lanStatus = null
         lanContinue = null
         lanProblem = null
+        onlineQrPending = false
         lan?.close()
         lan = null
         lastState = JSONObject().put("type", "state").put("state", "disconnected")
@@ -357,15 +382,16 @@ class MainActivity : Activity() {
         val current = lan
         if (current != null && !current.isClosed) {
             val invitation = current.invitation
+            val online = current is RemoteSession
             val panel = openLanPanel(if (current.isHost) "Your room" else "Multiplayer",
-                runtime.game?.name)
+                (runtime.game?.name ?: "") + (if (online) " · Online relay" else " · Local Wi-Fi"))
             lanStatus = panel.status("")
             refreshLanStatus()
             if (current.isHost && invitation != null) {
                 runCatching { panel.qr(invitation) }.onFailure {
                     panel.text("QR unavailable. Copy or share the invitation.", color = U.danger)
                 }
-                panel.text("Ask your friend to tap Join room → Scan QR.")
+                panel.text(if (online) "Share this private invite with your friend on any network." else "Ask your friend to tap Join room → Scan QR.")
                 panel.buttons("Copy invite", "Share invite", {
                     val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                     val clip = ClipData.newPlainText("Private game invitation", invitation)
@@ -389,7 +415,8 @@ class MainActivity : Activity() {
             return
         }
         val panel = openLanPanel("Multiplayer", runtime.game?.name)
-        panel.action("Host room", "Create a room and display its QR code.", "plus") { confirmHost() }
+        panel.action("Host on Wi-Fi", "Create an encrypted local room.", "plus") { confirmHost() }
+        panel.action("Host online", "Play across networks using your trusted relay.", "plus") { onlineHostDialog() }
         panel.action("Join room", "Scan the host QR or enter an invitation.", "qr") { showJoinOptions() }
         panel.action("Nearby rooms", "Find compatible rooms on this network.", "lan") { findRooms() }
         panel.show()
@@ -412,7 +439,7 @@ class MainActivity : Activity() {
     }
 
     private fun startHosting(address: String) {
-        val session = newSession(true)
+        val session = newSession(true) as LanSession
         showLan()
         Thread {
             try {
@@ -439,6 +466,32 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun onlineHostDialog() {
+        if (!lanAvailable || fileService?.canJoin() != true) {
+            Toast.makeText(this,"Multiplayer unavailable or content is changing.",Toast.LENGTH_SHORT).show()
+            return
+        }
+        val panel = openLanPanel("Host online", "Trusted TLS relay")
+        panel.text("Run your relay first. Paste its private UGR9R setup code. Only the host needs this code. The relay operator can see game messages.")
+        val input = inviteInput("UGR9R:…")
+        panel.add(input,14)
+        panel.button("Create online room",true) {
+            val setup = runCatching { RemoteInvite.Setup.parse(input.text.toString()) }.getOrNull()
+            if (setup == null) input.error = "Invalid relay setup code"
+            else {
+                val session = newSession(true, true) as RemoteSession
+                onlineQrPending = true
+                showLan()
+                runCatching { session.startHost(setup) }.onFailure {
+                    closeLan()
+                    Toast.makeText(this,"Unable to start online room.",Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        panel.show()
+        panel.dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     private fun roomDiscovery(): RoomDiscovery = discovery ?: RoomDiscovery(this).also { discovery = it }
@@ -478,11 +531,27 @@ class MainActivity : Activity() {
     }
 
     private fun tryJoin(raw: String, hostIp: String, hostPort: Int?): String? {
+        if (fileService?.canJoin() != true) return "Wait for content installation to finish."
+        if (raw.trim().startsWith("UGR9:")) {
+            if (hostPort != null) return "Online invitation does not match a nearby LAN room."
+            val invite = runCatching { RemoteInvite.parse(raw.trim()) }.getOrNull()
+                ?: return "Invalid online invitation."
+            // User explicitly approves the relay endpoint before any remote connection.
+            AlertDialog.Builder(this).setTitle("Join online room?")
+                .setMessage("Connect to ${invite.address}:${invite.port}? The relay operator may see game messages. Only join invitations from people you trust.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Join") { _,_ ->
+                    val session = newSession(false, true) as RemoteSession
+                    showLan()
+                    session.join(invite)
+                }.show()
+            return null
+        }
         val invite = runCatching { RoomInvite.parse(raw.trim()) }.getOrNull()
             ?: return "Invalid invitation. Scan a room QR or paste the complete invitation."
         if (hostPort != null && (invite.address != hostIp || invite.port != hostPort))
             return "Invitation does not match the selected nearby room."
-        val session = newSession(false)
+        val session = newSession(false) as LanSession
         showLan()
         session.join(invite.toString())
         return null
@@ -515,18 +584,20 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun joinDialog(hostIp: String = "", hostPort: Int? = null) {
-        val panel = openLanPanel("Paste invitation", if (hostPort != null) "$hostIp:$hostPort" else null)
-        val input = EditText(this).apply {
-            hint = "UGR5:…"
+    private fun inviteInput(placeholder: String) = EditText(this).apply {
+            hint = placeholder
             setTextColor(U.ink); setHintTextColor(U.muted)
             background = U.panel(this@MainActivity,U.surfaceHigh,12,U.stroke)
             setPadding(U.dp(this@MainActivity,12),U.dp(this@MainActivity,12),U.dp(this@MainActivity,12),U.dp(this@MainActivity,12))
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
                 android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 3; maxLines = 5
-            filters = arrayOf(android.text.InputFilter.LengthFilter(180))
-        }
+            filters = arrayOf(android.text.InputFilter.LengthFilter(512))
+    }
+
+    private fun joinDialog(hostIp: String = "", hostPort: Int? = null) {
+        val panel = openLanPanel("Paste invitation", if (hostPort != null) "$hostIp:$hostPort" else "Local UGR5 or online UGR9")
+        val input = inviteInput("UGR5:… or UGR9:…")
         panel.add(input,14)
         panel.button("Join room",true) {
             val problem = tryJoin(input.text.toString(),hostIp,hostPort)
@@ -560,10 +631,20 @@ class MainActivity : Activity() {
             add(U.control(this,label) { dialog.dismiss(); action() },8)
         }
         add(U.control(this,"Back to game",true) { dialog.dismiss() },12)
-        if (runtime.game?.multiplayer == true) item("Local multiplayer") { showLan() }
+        if (runtime.game?.multiplayer == true) item("Multiplayer rooms") { showLan() }
         item(if (fullscreen) "Show toolbar" else "Fullscreen") { setFullscreen(!fullscreen) }
         item(if (fpsEnabled) "Hide frame rate" else "Show frame rate") { toggleFps() }
         item("Reload game") { if(!rendererGone){reply=null;webView.reload()} }
+        runtime.game?.let { game ->
+            item(if (runtime.internetEnabled) "Internet access: On" else "Internet access: Off") {
+                InternetAccess.confirm(this, game) {
+                    closeLan()
+                    intent.removeExtra("lan_action")
+                    // Recreate WebView to terminate old connections and reapply CSP.
+                    recreate()
+                }
+            }
+        }
         if (runtime.game != null) {
             if (runtime.game?.format=="ZIP") item("Mods & DLC") { fileService?.menu() }
             item("Export local save") { exportSave() }

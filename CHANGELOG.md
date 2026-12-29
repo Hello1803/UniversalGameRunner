@@ -1,3 +1,15 @@
+# v0.9.0 — Online connectivity
+
+- Added opt-in HTTPS/WSS access by installed game fingerprint; WebView remains offline by default.
+- Added private online rooms using a self-hosted, certificate-pinned TLS relay.
+  Relay operator can see game messages; native credentials are not exposed to game scripts.
+- Existing LAN room protocol, content fingerprints, SDK methods and saved games retained.
+- Updated launcher room actions, documentation and AI guide; added Online Check.
+- Fixed regression test execution against the repository's ZIP-only example layout.
+- See [online setup](docs/ONLINE.md) and [testing](docs/TESTING.md) for limitations and validation.
+
+---
+
 # v0.3.0 – Library and multiplayer upgrade
 
 This release is based on the v0.2.0 source that passed all 14 user device tests.

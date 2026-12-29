@@ -1,6 +1,31 @@
 # Put this project on GitHub
 
 This directory is a source snapshot, not an already-connected Git repository.
+
+## Update an existing repository (recommended for v0.8 → v0.9)
+
+Back up uncommitted work, then extract the ZIP to a separate directory. Copy
+the contents of its UniversalGameRunner folder into your existing repository
+root (where README.md and gradlew.bat live), preserving your existing .git
+directory and machine-local SDK/signing files. The new snapshot does not contain
+.git or generated build outputs. In PowerShell:
+
+```powershell
+git status
+git remote -v
+git add .
+git diff --cached --stat
+git diff --cached --check
+git commit -m "Universal Game Runner v0.9.0 - online connectivity"
+git push
+```
+
+Review the staged files before committing, and build/test locally before
+pushing. Do not commit your relay private data, owner setup code, or invitation.
+No GitHub remote is changed by this ZIP.
+
+## First-time repository
+
 Create a new private repository (recommended for a personal/friends project)
 on your GitHub account. Do not initialize the remote with a README, .gitignore
 or license, because those files are managed locally. A GitHub account and
@@ -15,7 +40,7 @@ git branch -M main
 git add .
 git update-index --chmod=+x gradlew
 git status --short
-git commit -m "Source update for Universal Game Runner v0.8.0"
+git commit -m "Source update for Universal Game Runner v0.9.0"
 ```
 
 Review staged files before committing. No local.properties, debug/release
@@ -40,8 +65,8 @@ remote with work you want to preserve.
 Optional: mark this working snapshot after the first commit:
 
 ```powershell
-git tag -a v0.8.0 -m "Files and data packs"
-git push origin v0.8.0
+git tag -a v0.9.0 -m "Online connectivity and relay"
+git push origin v0.9.0
 ```
 
 GitHub's official guide: [Adding locally hosted code](https://docs.github.com/en/migrations/importing-source-code/using-the-command-line-to-import-source-code/adding-locally-hosted-code-to-github).

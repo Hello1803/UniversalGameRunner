@@ -1,16 +1,22 @@
 # Universal Game Runner
 
-**v0.8.0 · Android · offline-first HTML5 game platform**
+**v0.9.0 · Android · offline-first HTML5 game platform**
 
 Run your own HTML and ZIP games on Android, organize them in a native library,
-and play compatible multiplayer games over local Wi-Fi using QR invitations.
+and play compatible multiplayer games over local Wi-Fi or a trusted online relay.
 The project is intended for personal use with friends. There is no required
 internet service, account, cloud backend or Play Store distribution.
 
-## New in v0.8.0
+## New in v0.9.0
 
-[File picker, export, sharing and data packs](CHANGELOG-v0.8.md) includes
-the setup and SDK contracts. Try [Photo Check](examples/photo-check.zip)
+- Per-import opt-in internet access for HTTPS/WSS assets and APIs.
+- Native online rooms across networks using a self-hostable, certificate-pinned TLS relay.
+- Existing LAN and offline games keep their original behavior; multiplayer ZIPs keep the same API.
+- [Online instructions](docs/ONLINE.md) cover the relay, browser limitations and security model.
+
+## From v0.8.0
+
+See [the changelog](CHANGELOG.md) for file picker, export, sharing and data packs. Try [Photo Check](examples/photo-check.zip)
 and [Pathlight](examples/pathlight.zip). Install [Lagoon](examples/lagoon.zip)
 inside Pathlight using Mods & DLC. Matching LAN peers need identical active packs.
 
@@ -24,13 +30,15 @@ inside Pathlight using Mods & DLC. Matching LAN peers need identical active pack
 - Secure LAN rooms with TLS certificate pinning, QR joining, nearby discovery,
   manual invitation fallback and short reconnection support.
 - Optional JavaScript developer SDK for capability queries, haptics, native saves
-  and game-defined LAN messaging.
+  and game-defined LAN/online messaging.
 - Offline dependency warnings and copyable runtime diagnostics.
+- File picker/export, sharing and per-game data-only mods/DLC.
+- Optional HTTPS/WSS network access and online multiplayer through a trusted relay.
 
 The application does not automatically convert single-player games to
-multiplayer. Online-only games, cloud features, required server backends,
-native executable plugins and desktop-only controller integration are out of
-scope. Import trusted games only; support varies by Android WebView and engine.
+multiplayer. Online-only games may run if compatible and their services are available; cloud saves,
+public matchmaking, native executable plugins and desktop-only controller integration
+remain out of scope. Import trusted games only; support varies by Android WebView and engine.
 
 ## Get started
 
@@ -96,18 +104,19 @@ assets/
 
 Bundle all dependencies locally. For multiplayer, set `multiplayer` to true,
 implement the runner's LAN API, and distribute the **exact same ZIP file** to
-both devices. Both players must be able to reach each other over their local
-network. Open the same game on each phone, host from the native LAN menu, and
-scan the host's invitation QR on the guest phone.
+both devices along with identical active content packs. Open the native Rooms
+menu: use Host on Wi-Fi for local play, or Host online for different networks.
+Online play requires a running, reachable relay; follow [relay setup](docs/ONLINE.md).
+Web access remains off unless explicitly enabled from the game/library menu.
 
 ## Make games with AI
 
-Give a coding AI the [AI Game Development Guide](AI_GAME_DEVELOPMENT_GUIDE.md)
+Give a coding AI the [AI Game Development Guide](docs/AI_GAME_DEVELOPMENT_GUIDE.md)
 before asking it to generate games. The guide covers:
 
 - Packaging and import limits.
 - Offline restrictions and mobile performance.
-- Exact native SDK and LAN message contracts.
+- Exact native SDK and LAN/online message contracts.
 - A ready-to-copy prompt and the full SDK helper.
 
 Optional SDK reference: [sdk/README.md](sdk/README.md). Copy
@@ -119,9 +128,10 @@ the SDK. Ordinary offline HTML games do not require it.
 | File | Purpose |
 | --- | --- |
 | [zip-smoke.zip](examples/zip-smoke.zip) | Local files, persistent counter, worker and WASM |
-| [lan-tic-tac-toe.zip](examples/lan-tic-tac-toe.zip) | Native secure two-phone LAN messaging |
+| [lan-tic-tac-toe.zip](examples/lan-tic-tac-toe.zip) | Native secure two-phone LAN or online messaging |
 | [sdk-lab.zip](examples/sdk-lab.zip) | Native saves, haptics, capabilities and LAN SDK |
 | [compat-clean.zip](examples/compat-clean.zip) | Nested entry and sibling assets |
+| [online-check.zip](examples/online-check.zip) | HTTPS/WSS permission diagnostic |
 | [compat-warnings.zip](examples/compat-warnings.zip) | Deliberate missing assets, case errors and CDN dependencies |
 
 The original built-in 2D/3D games and benchmarks remain accessible in the app.
@@ -138,12 +148,13 @@ See [testing](docs/TESTING.md) for commands and device acceptance criteria.
 ```text
 app/                         Android app and built-in games
 gradle/wrapper/               Versioned Gradle wrapper
-examples/                    Importable sample ZIPs and their source
+examples/                    Importable sample ZIPs
+relay/                       Self-hostable Python TLS relay
 sdk/                         Optional JavaScript SDK and developer reference
 tests/                       Standalone core and SDK contract tests
 docs/                        Build, testing and detailed runtime documentation
-AI_GAME_DEVELOPMENT_GUIDE.md  Context/prompt for game-generating AI
-CHANGELOG-v0.8.md             Current feature changes
+docs/AI_GAME_DEVELOPMENT_GUIDE.md  Context/prompt for game-generating AI
+CHANGELOG.md                 Consolidated version history
 ```
 
 ## Additional documentation
@@ -152,10 +163,11 @@ CHANGELOG-v0.8.md             Current feature changes
 - [Test plan and reported validation](docs/TESTING.md)
 - [Detailed runtime reference and restrictions](docs/RUNTIME_REFERENCE.md)
 - [Upload this project to GitHub](docs/GITHUB_SETUP.md)
-- [v0.7 changes](CHANGELOG-v0.7.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
+- [Changelog](CHANGELOG.md)
+- [Online connectivity and relay setup](docs/ONLINE.md)
+- [Third-party notices](licenses/THIRD_PARTY_NOTICES.md)
 
-This v0.8.0 source candidate awaits Android build and device verification.
+This v0.9.0 source update passed the desktop TLS integration and Android debug APK build. Android device installation, web access and cross-network gameplay still need device testing.
 
 No project-wide open-source license has been selected on behalf of the owner.
 Third-party components retain their own license terms. If you decide to make

@@ -1,6 +1,6 @@
 # Historical baseline for Universal Game Runner v0.7.0 — detailed runtime reference
 
-**Read CHANGELOG-v0.7.md for compatibility and diagnostics.** Read CHANGELOG-v0.6.md and sdk/README.md for QR room UI and the game developer SDK. Read PATCH-v0.5.1.md for the Android TLS fix. Read CHANGELOG-v0.5.md for secure rooms, reconnection and validation. Read CHANGELOG-v0.4.md for the redesigned launcher and CHANGELOG-v0.3.md for previous runtime upgrades. The remaining sections retain v0.2 context and the stable game/JavaScript API reference.
+**Historical runtime notes.** See [the consolidated changelog](../CHANGELOG.md), [current online setup](ONLINE.md), [AI guide](AI_GAME_DEVELOPMENT_GUIDE.md) and [SDK reference](../sdk/README.md). Historical version-specific instructions below are not current configuration requirements.
 
 Android Kotlin/Java game runner. Import self-contained HTML/HTM or ZIP web games,
 play with an offline WebView, and optionally use a native LAN room for compatible games.
@@ -28,7 +28,7 @@ If PowerShell blocks script execution, use the manual environment setup in BUILD
 
 Install as an update using your existing debug signing key. Do not uninstall the
 previous app unless you accept losing its saved games and progress. The package ID
-is unchanged, versionCode is 9. The library detects old HTML imports in the previous
+is unchanged; current versionCode is 11. The library detects old HTML imports in the previous
 directory format and new imports in the new format. Existing app-private data is not
 included in this source archive.
 
@@ -39,7 +39,7 @@ No rebuilding is required between importing different examples.
 ```powershell
 adb -s $Device push ".\examples\zip-smoke.zip" /sdcard/Download/
 adb -s $Device push ".\examples\lan-tic-tac-toe.zip" /sdcard/Download/
-adb -s $Device push ".\test-game.html" /sdcard/Download/
+adb -s $Device push ".\examples\test-game.html" /sdcard/Download/
 ```
 
 - Import test-game.html, launch and tap.
@@ -132,7 +132,7 @@ Only private IPv4 endpoints are accepted. Router client isolation may block
 connections. The relay supports up to seven guests; the included demo is for two
 players. v0.5 secure rooms are NOT wire-compatible with older versions. Install
 the update on both devices before testing. There is no plaintext fallback.
-Internet multiplayer is not supported.
+This describes LAN only. v0.9 adds separate remote rooms through a trusted TLS relay; see ONLINE.md.
 
 ### Optional JavaScript LAN API v0.2
 
@@ -186,7 +186,7 @@ No arbitrary file, socket, address, or permission APIs are exposed to game JS.
   workers, remote assets, shared-memory isolation, advanced audio or browser APIs
   may need changes. HTTPS asset routing does not make arbitrary code harmless.
 - Delete removes the installed files but does not guarantee erasure of every
-  browser-storage type. See CHANGELOG-v0.3.md for package replacement, limited localStorage backup and room discovery.
+  browser-storage type. See ../CHANGELOG.md for package replacement, limited localStorage backup and room discovery.
 - All included original games/benchmarks are preserved as tests; the application
   is framework-independent.
 

@@ -18,6 +18,7 @@ import com.gamerunner.importer.GameImporter
 import com.gamerunner.compat.CompatibilityScanner
 import com.gamerunner.ui.CompatibilityUi
 import com.gamerunner.runtime.GameRuntime
+import com.gamerunner.runtime.InternetAccess
 import com.gamerunner.storage.GameExport
 import com.gamerunner.storage.GameInfo
 import com.gamerunner.storage.GameStore
@@ -282,21 +283,21 @@ class LibraryActivity : Activity() {
 
     private fun multiplayer(){
         add(page,text("Multiplayer",30f,U.ink,true),6)
-        add(page,text("Host or join games over local Wi-Fi.",14f,U.muted),18)
+        add(page,text("Play on local Wi-Fi or across the internet.",14f,U.muted),18)
         val note=column().apply{
             background=U.gradient(this@LibraryActivity,intArrayOf(0xff194b4c.toInt(),U.surface),20);pad(this,18)
         }
         val heading=row()
         heading.addView(LauncherIcon(this,"lan",U.accent),LinearLayout.LayoutParams(dp(28),dp(28)))
-        gap(heading,10);heading.addView(text("Local network",19f,U.ink,true))
+        gap(heading,10);heading.addView(text("Private rooms",19f,U.ink,true))
         add(note,heading,12)
-        add(note,text("Both players need the same ZIP. Choose a game to host a room or discover compatible rooms. No cloud server is required.",14f,U.ink),10)
-        add(note,text("Encrypted LAN rooms can be joined by scanning a QR code.",12f,U.muted))
+        add(note,text("Both players need the same ZIP and enabled content packs. LAN rooms need no relay; online rooms use your configured relay.",14f,U.ink),10)
+        add(note,text("Join by QR or paste a private LAN or online invitation.",12f,U.muted))
         add(page,note,24)
         add(page,text("Multiplayer games",19f,U.ink,true),14)
         val lan=games.filter{it.multiplayer}
         if(lan.isEmpty()){
-            add(page,text("No LAN-enabled games imported.",15f,U.muted),16)
+            add(page,text("No multiplayer games imported.",15f,U.muted),16)
             add(page,control("Import game",true){pick(null)});return
         }
         lan.forEach{game->
@@ -309,13 +310,14 @@ class LibraryActivity : Activity() {
             gap(top,12)
             val info=column()
             add(info,text(game.name,18f,U.ink,true).apply{maxLines=2},5)
-            add(info,text("v${game.version} · LAN",12f,U.muted))
+            add(info,text("v${game.version} · LAN / Online",12f,U.muted))
             top.addView(info,LinearLayout.LayoutParams(0,-2,1f))
             add(card,top,14)
             val actions=row()
-            actions.addView(control("Host",true){launch(game,"host")},LinearLayout.LayoutParams(0,dp(46),1f));gap(actions,8)
+            actions.addView(control("Host LAN",true){launch(game,"host")},LinearLayout.LayoutParams(0,dp(46),1f));gap(actions,8)
             actions.addView(control("Find rooms"){launch(game,"find")},LinearLayout.LayoutParams(0,dp(46),1f))
             add(card,actions,10)
+            add(card,control("Host online"){launch(game,"online_host")},8)
             add(card,control("Join room"){launch(game,"join")})
             add(page,card,14)
         }
@@ -339,8 +341,8 @@ class LibraryActivity : Activity() {
             changes.apply();message("Recently played cleared.")
         },8)
         add(page,tools,18)
-        add(page,text("Game Runner  v0.8.0",15f,U.muted,true),6)
-        add(page,text("HTML / ZIP · Android WebView · Local multiplayer",13f,U.muted))
+        add(page,text("Game Runner  v0.9.0",15f,U.muted,true),6)
+        add(page,text("HTML / ZIP · Android WebView · LAN & online multiplayer",13f,U.muted))
     }
 
     private fun setting(parent:LinearLayout,title:String,sub:String,key:String,default:Boolean){
@@ -388,6 +390,7 @@ class LibraryActivity : Activity() {
             val uri=data?.data ?:return
             work(if(update==null)"Importing and checking game…" else "Checking replacement…", {
                 val game = GameImporter(applicationContext).importGame(uri,update)
+                if (update != null) InternetAccess.revoke(applicationContext,game.id)
                 val report = runCatching { CompatibilityScanner.scan(game.content,game.entry,game.format=="HTML") }.getOrNull()
                 Pair(game,report)
             }) { result ->
@@ -448,9 +451,11 @@ class LibraryActivity : Activity() {
         val custom=CoverFiles.manual(this,game.id).isFile
         val options=mutableListOf(if(isFavorite)"Remove from favorites" else "Add to favorites","Set custom cover")
         if(custom)options.add("Reset custom cover")
-        options.addAll(listOf("Check compatibility","Update package","Share game","Delete game"))
+        val internetOption = if (InternetAccess.enabled(this,game)) "Disable internet access" else "Enable internet access"
+        options.addAll(listOf(internetOption,"Check compatibility","Update package","Share game","Delete game"))
         AlertDialog.Builder(this).setTitle(game.name).setItems(options.toTypedArray()){_,index->
             when(options[index]){
+                internetOption -> InternetAccess.confirm(this,game) { message("Internet setting updated."); render() }
                 "Add to favorites","Remove from favorites"->{
                     val updated=favorites().toMutableSet()
                     if(isFavorite)updated.remove(game.id) else updated.add(game.id)
@@ -479,6 +484,7 @@ class LibraryActivity : Activity() {
                     .setNegativeButton("Cancel",null).setPositiveButton("Delete"){_,_->
                         work("Deleting…",{store.delete(game.id)}){deleted->
                             if(deleted){CoverFiles.manual(this,game.id).delete()
+                                InternetAccess.revoke(this,game.id)
                                 prefs.edit().putStringSet("favorites",favorites()-game.id).remove("played_${game.id}").apply()
                                 if(prefs.getString("last",null)==game.id)prefs.edit().remove("last").apply()
                             }

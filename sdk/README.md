@@ -1,10 +1,10 @@
-# Universal Game Runner SDK v1 (Runner v0.8.0)
+# Universal Game Runner SDK v1 (Runner v0.9.0)
 
-See [file actions and pack API](../CHANGELOG-v0.8.md) for the new SDK v1 extensions.
+See [file actions and pack API](../CHANGELOG.md) for the new SDK v1 extensions.
 
 This SDK is an optional JavaScript helper for imported HTML/ZIP games. Ordinary
 browser games continue running unchanged. Native features require the Android
-runner; they do not need the internet, an account, or a cloud API.
+runner. Native saves, files, LAN and haptics do not require the internet. Online rooms use an optional trusted relay.
 
 ## Add SDK to your game
 
@@ -60,7 +60,11 @@ WebView localStorage/IndexedDB. Existing localStorage backup/restore affects
 only localStorage, not SDK saves. Exporting a game package does not export
 native save data. Native SDK save export is not included in v0.6.
 
-## LAN SDK
+## LAN and online room SDK
+
+The existing API is shared across both transports. See [online setup](../docs/ONLINE.md).
+The state event can include transport: "lan" or "online"; native capabilities include
+internetAccess (per-game grant) and onlineMultiplayer (bridge capability, not current connection).
 
 Set multiplayer: true in your ZIP game.json. Host/join/scan/end is controlled
 through the runner UI, not by game JavaScript.

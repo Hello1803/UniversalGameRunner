@@ -16,7 +16,6 @@ class GameRuntime(context: Context, gameId: String?, builtin: String?) {
         const val EXTRA_GAME_ID = "game_id"
         const val EXTRA_BUILTIN = "builtin"
         const val BUILTIN_DOMAIN = "appassets.androidplatform.net"
-        private const val CSP = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; frame-src 'self' blob:; base-uri 'self'; form-action 'none'"
         private fun response(code: Int, reason: String, text: String) =
             WebResourceResponse("text/plain", "UTF-8", code, reason,
                 mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(text.toByteArray()))
@@ -26,6 +25,7 @@ class GameRuntime(context: Context, gameId: String?, builtin: String?) {
     }
 
     val game: GameInfo? = gameId?.let { GameStore(context).get(it) }
+    val internetEnabled = game?.let { InternetAccess.enabled(context, it) } == true
     val domain = game?.let { "game-${it.id}.invalid" } ?: BUILTIN_DOMAIN
     val origin = "https://$domain"
     private val prefix = if (game == null) "/assets/games/" else if (game.format == "HTML") "/game/" else "/"
@@ -64,7 +64,7 @@ class GameRuntime(context: Context, gameId: String?, builtin: String?) {
                     if (!file.isFile) return@PathHandler missing()
                     val mime = mimeType(file.name)
                     WebResourceResponse(mime, if (mime.startsWith("text/") || mime in setOf("application/javascript", "application/json", "application/xml", "application/manifest+json")) "UTF-8" else null,
-                        200, "OK", mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to CSP,
+                        200, "OK", mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to NetworkPolicy.csp(internetEnabled),
                             "X-Content-Type-Options" to "nosniff"), file.inputStream())
                 } catch (_: Exception) { blocked() }
             })
@@ -76,8 +76,12 @@ class GameRuntime(context: Context, gameId: String?, builtin: String?) {
         (uri.port == -1 || uri.port == 443) && uri.userInfo == null &&
         uri.path.orEmpty().startsWith(prefix)
 
-    fun intercept(uri: Uri, method: String): WebResourceResponse {
-        if (!allows(uri)) return blocked()
+    // Null lets Chromium perform the request with normal TLS, CORS and cookie checks.
+    fun intercept(uri: Uri, method: String, mainFrame: Boolean): WebResourceResponse? {
+        if (!allows(uri)) {
+            return if (NetworkPolicy.allowsExternal(internetEnabled, mainFrame, uri.scheme, uri.host, uri.userInfo))
+                null else blocked()
+        }
         if (method != "GET") return methodNotAllowed()
         return assetLoader.shouldInterceptRequest(uri) ?: missing()
     }

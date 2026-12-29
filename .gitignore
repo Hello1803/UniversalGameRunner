@@ -28,3 +28,7 @@ keystore.properties
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# Relay private TLS identity and owner credential
+relay/data/
+**/__pycache__/
