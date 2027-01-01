@@ -18,15 +18,18 @@ import com.gamerunner.lan.RoomDiscovery
 import java.util.ArrayDeque
 import android.content.pm.ActivityInfo
 import android.os.Bundle
-import android.os.Build
 import android.graphics.Color
 import android.util.Log
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.*
 import android.widget.*
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.gamerunner.ui.GameSafeArea
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -66,6 +69,7 @@ class MainActivity : Activity() {
     private lateinit var showToolbar: TextView
     private lateinit var fpsLabel: TextView
     private var fullscreen = false
+    private var lastWindowInsets: WindowInsetsCompat? = null
     private var fpsEnabled = false
     private val uiHandler = Handler(Looper.getMainLooper())
     private var discovery: RoomDiscovery? = null
@@ -85,6 +89,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Target SDK 36 uses edge-to-edge. Own the insets explicitly on every Android version.
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         scanIp = savedInstanceState?.getString("scanIp").orEmpty()
         scanPort = savedInstanceState?.getInt("scanPort", -1)?.takeIf { it in 1..65535 }
         try {
@@ -139,9 +146,15 @@ class MainActivity : Activity() {
                 topMargin=U.dp(this@MainActivity,8);leftMargin=U.dp(this@MainActivity,8)
             })
             layout.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
+            ViewCompat.setOnApplyWindowInsetsListener(layout) { _, insets ->
+                lastWindowInsets = insets
+                applyGameInsets(insets)
+                // Root padding/overlay margins already account for the system UI and keyboard.
+                WindowInsetsCompat.CONSUMED
+            }
             setContentView(layout)
+            setFullscreen(uiPrefs.getBoolean("fullscreen", false))
             webView.loadUrl(runtime.gameUrl)
-            if (uiPrefs.getBoolean("fullscreen", false)) setFullscreen(true)
             if (uiPrefs.getBoolean("fps", false)) toggleFps()
             val launchAction = intent.getStringExtra("lan_action")
             if (savedInstanceState == null && launchAction != null) webView.post {
@@ -328,6 +341,7 @@ class MainActivity : Activity() {
         }
         val fingerprint = requireNotNull(fileService).fingerprint
         val session: RoomSession = if (rtc) RtcSession(this,gameFrame,host,fingerprint,listener) { current ->
+            if (lan === current) syncFriend(current)
             if (lan === current && current.detail.isBlank()) lanProblem = null
             if (lan === current && rtcPanelActive && lanPanel?.dialog?.isShowing == true && !isFinishing && !isDestroyed)
                 showRtc(current)
@@ -338,6 +352,7 @@ class MainActivity : Activity() {
     }
 
     private fun closeLan() {
+        friendLink?.close();friendLink=null;friendName=""
         uiHandler.removeCallbacks(backgroundRoomTimeout)
         generation.incrementAndGet()
         discovery?.close()
@@ -428,6 +443,7 @@ class MainActivity : Activity() {
             return
         }
         val panel = openLanPanel("Multiplayer", runtime.game?.name)
+        panel.action("Trusted friends","Pair once, then connect without exchanging offers.","lan"){friendsMenu()}
         panel.action("Host on Wi-Fi", "Create an encrypted local room.", "plus") { confirmHost() }
         panel.action("Host online (relay)", "Play across networks using your trusted relay.", "plus") { onlineHostDialog() }
         panel.action("Host peer-to-peer", "Connect phones directly with WebRTC; no UGR relay required.", "lan") { rtcSetup(true) }
@@ -508,6 +524,105 @@ class MainActivity : Activity() {
         panel.dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
+    private val friends by lazy { com.gamerunner.lan.Friends(applicationContext) }
+    private var friendLink: com.gamerunner.lan.FriendLink? = null
+    private var friendName=""
+    private fun friendsMenu() {
+        val panel=openLanPanel("Trusted friends",runtime.game?.name)
+        panel.text("Both players open this game and tap the same friendship. This authorizes this game for one session. Google STUN and your friend may see your IP.")
+        for(id in friends.names()) {
+            panel.action(friends.name(id),if(friends.host(id)) "Connect as host" else "Connect as guest","lan") {
+                AlertDialog.Builder(this).setTitle(friends.name(id))
+                    .setMessage("Allow this game to connect via "+friends.endpoint(id)+" for this session? Only approve trusted games.")
+                    .setPositiveButton("Connect"){_,_->connectFriend(id)}
+                    .setNegativeButton("Cancel",null)
+                    .setNeutralButton("Forget"){_,_->
+                        AlertDialog.Builder(this).setMessage("Remove this pairing? A new token will be needed.")
+                            .setPositiveButton("Remove"){_,_->friends.remove(id);friendsMenu()}
+                            .setNegativeButton("Cancel",null).show()
+                    }.show()
+            }
+        }
+        panel.button("Create pairing",true){pairFriend(true)}
+        panel.button("Import pairing"){pairFriend(false)}
+        panel.show()
+    }
+
+    private fun pairFriend(owner:Boolean) {
+        val panel=openLanPanel(if(owner)"Create pairing" else "Import pairing")
+        val label=inviteInput("Friend's nickname",40).apply { minLines=1;maxLines=1 }
+        val value=inviteInput(if(owner)"https://your-signaling-server" else "UGRF1:…")
+        if(owner)value.setText(friends.lastUrl().ifBlank { getString(R.string.friend_service) })
+        panel.add(label);panel.add(value)
+        panel.text("Share only through a verified private chat. Anyone keeping this token can impersonate either device. Use a fresh token for each friend.")
+        panel.button(if(owner)"Generate token" else "Review pairing",true){
+            runCatching {
+                val token=if(owner)friends.create(value.text.toString()) else value.text.toString().trim()
+                val url=friends.inspect(token)
+                val name=label.text.toString().trim()
+                require(name.isNotBlank())
+                val review=openLanPanel("Confirm pairing",name)
+                review.text("Signaling service: "+url)
+                review.text("Verify this pairing ID with your friend: "+java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).take(12).joinToString("") { "%02x".format(it) })
+                review.button("Save friend",true){
+                    runCatching { friends.save(name,token,owner) }.fold({
+                        if(owner) {
+                            val share=openLanPanel("Share once",name)
+                            share.text("Send this token to the intended friend now. It cannot be displayed again after closing.")
+                            share.buttons("Copy","Share",{shareRtcCode(token,false)},{shareRtcCode(token,true)})
+                            share.button("Done",true){friendsMenu()}
+                            share.show()
+                            share.dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        } else friendsMenu()
+                    },{Toast.makeText(this,"Could not save. Check nickname, duplicate pairing or device Keystore.",Toast.LENGTH_LONG).show()})
+                }
+                review.button("Cancel"){friendsMenu()}
+                review.show()
+            }.onFailure { value.error="Enter a unique nickname and valid HTTPS origin or pairing token." }
+        }
+        panel.show()
+        panel.dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    private fun connectFriend(id:String) {
+        if(fileService?.canJoin()!=true || !lanAvailable)return
+        val host=friends.host(id)
+        val game=requireNotNull(fileService).fingerprint
+        val key=runCatching { friends.key(id) }.getOrNull()
+        if(key==null){Toast.makeText(this,"Pairing key unavailable. Pair again.",Toast.LENGTH_LONG).show();return}
+        val session=newSession(host,rtc=true) as RtcSession
+        friendName=friends.name(id)
+        val config=RtcSignal.config(RtcSignal.DEFAULT_STUN,"","","")
+        fun stop() {
+            if(lan===session) {
+                closeLan()
+                if(!isFinishing && !isDestroyed) {
+                    Toast.makeText(this,"Friend connection failed. Check server, matching games and both phones. Manual WebRTC remains available.",Toast.LENGTH_LONG).show()
+                    friendsMenu()
+                }
+            }
+        }
+        val link=com.gamerunner.lan.FriendLink(friends.endpoint(id),id,key,game,host,{ code ->
+            if(lan===session && !session.isClosed())runCatching {
+                if(host)session.accept(code) else session.start(config,code)
+            }.onFailure { stop() }
+        },{stop()})
+        friendLink=link
+        showRtc(session)
+        link.start()
+        if(host)runCatching { session.start(config) }.onFailure { stop() }
+    }
+
+    private fun syncFriend(session:RtcSession) {
+        val link=friendLink ?: return
+        when(session.stage) {
+            "idle" -> if(session.getPlayers()==1 && session.detail.isBlank() && link.outbound.isEmpty())session.offer()
+                else { link.close();friendLink=null }
+            "offer","answer" -> link.outbound=session.signal
+            "connected","closed" -> {link.close();friendLink=null}
+        }
+    }
+
     private fun rtcSetup(host: Boolean, offer: String? = null) {
         if (!lanAvailable || fileService?.canJoin() != true) {
             Toast.makeText(this,"Multiplayer unavailable or content is changing.",Toast.LENGTH_SHORT).show()
@@ -571,7 +686,11 @@ class MainActivity : Activity() {
             panel.text(session.detail.ifBlank { "The connection ended. Pair again or use the online relay." })
             panel.button("Back to rooms",true) { closeLan();showLan() }
         } else {
-            when(session.stage) {
+            if(friendName.isNotBlank()) {
+                panel.text(if(session.getPlayers()>=2) "Connected with $friendName" else if(friendLink!=null)
+                    "Waiting for $friendName. Both players must tap Connect in the same game. Keep this screen open."
+                    else "Pairing ended. Leave this room to reconnect.")
+            } else when(session.stage) {
                 "starting" -> panel.text("Starting trusted WebRTC engine…")
                 "gathering" -> panel.text("Gathering connection candidates. This can take up to 20 seconds…")
                 "offer" -> {
@@ -595,7 +714,7 @@ class MainActivity : Activity() {
                 }
             }
             if(session.detail.isNotBlank()) panel.text(session.detail,color=U.danger)
-            if(session.isHost() && session.stage in setOf("gathering","offer","connecting"))
+            if(friendName.isBlank() && session.isHost() && session.stage in setOf("gathering","offer","connecting"))
                 panel.button("Cancel pending invite") { session.cancelOffer() }
             panel.button("Continue playing") { panel.dialog.dismiss() }
             panel.button(if(session.isHost()) "End room" else "Leave room") { closeLan();showLan() }
@@ -745,7 +864,9 @@ class MainActivity : Activity() {
         fullscreen = enabled
         toolbar.visibility = if (enabled) View.GONE else View.VISIBLE
         showToolbar.visibility = if (enabled) View.VISIBLE else View.GONE
-        hideSystemUI()
+        layout.setBackgroundColor(if (enabled) Color.BLACK else U.bg)
+        lastWindowInsets?.let { applyGameInsets(it) }
+        updateSystemUI()
     }
 
     private fun gameMenu() {
@@ -1008,32 +1129,69 @@ class MainActivity : Activity() {
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun hideSystemUI() {
-        val decor = window.decorView
-        decor.post {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                window.setDecorFitsSystemWindows(false)
-                decor.windowInsetsController?.let {
-                    it.hide(WindowInsets.Type.systemBars())
-                    it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                }
-            } else {
-                decor.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                    View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+    private fun applyGameInsets(insets: WindowInsetsCompat) {
+        fun edges(i: Insets) = GameSafeArea.Edges(i.left, i.top, i.right, i.bottom)
+        val systemBars = WindowInsetsCompat.Type.systemBars()
+        val safe = GameSafeArea.calculate(
+            fullscreen,
+            edges(insets.getInsetsIgnoringVisibility(systemBars)),
+            edges(insets.getInsets(systemBars)),
+            edges(insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout())),
+            edges(insets.getInsets(WindowInsetsCompat.Type.captionBar())),
+            edges(insets.getInsets(WindowInsetsCompat.Type.ime()))
+        )
+        val root = safe.root
+        if (layout.paddingLeft != root.left || layout.paddingTop != root.top ||
+            layout.paddingRight != root.right || layout.paddingBottom != root.bottom) {
+            layout.setPadding(root.left, root.top, root.right, root.bottom)
+        }
+        // The game itself can fill the screen in immersive mode. Native controls
+        // stay clear of a revealed status bar, call chip, cutout or side navigation bar.
+        val gap = U.dp(this, 8)
+        fun positionOverlay(view: View) {
+            val lp = view.layoutParams as FrameLayout.LayoutParams
+            val left = gap + safe.overlay.left
+            val top = gap + safe.overlay.top
+            val right = gap + safe.overlay.right
+            if (lp.leftMargin != left || lp.topMargin != top || lp.rightMargin != right) {
+                lp.leftMargin = left
+                lp.topMargin = top
+                lp.rightMargin = right
+                view.layoutParams = lp
             }
+        }
+        positionOverlay(showToolbar)
+        positionOverlay(fpsLabel)
+    }
+
+    private fun updateSystemUI() {
+        if (!::layout.isInitialized) return
+        layout.post {
+            if (isFinishing || isDestroyed || !layout.isAttachedToWindow) return@post
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+            if (fullscreen) {
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                // Toolbar mode uses ordinary visible bars; fullscreen remains opt-in.
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+            ViewCompat.requestApplyInsets(layout)
         }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus); if (hasFocus) hideSystemUI()
+        super.onWindowFocusChanged(hasFocus); if (hasFocus) updateSystemUI()
     }
     override fun onResume() {
         super.onResume()
         foreground = true
         uiHandler.removeCallbacks(backgroundRoomTimeout)
         if (::webView.isInitialized && !rendererGone) {
-            hideSystemUI(); webView.onResume()
+            updateSystemUI(); webView.onResume()
             if (fpsEnabled) { uiHandler.removeCallbacks(fpsTask); uiHandler.post(fpsTask) }
         }
     }

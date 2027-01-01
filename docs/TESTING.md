@@ -1,5 +1,27 @@
 # Validation and tests
 
+## v0.10.1 safe-area hotfix
+
+Android debug APK (Gradle 8.13, platform/build-tools 36, Java 21 compiler modules) built successfully.
+Standalone regression suite passed, including the new GameSafeArea test for
+visible/transient bars, landscape cutouts, caption bars, IME and fullscreen
+overlay placement. The TLS relay and simulated WebRTC regression tests passed
+again; live LAN socket exchange was skipped because no private interface
+was available.
+
+Device checklist (not performed in the build environment):
+
+1. Open a multiplayer game/app in normal toolbar mode. Verify the native
+   Menu, Rooms and Exit buttons are below the visible status bar and remain
+   clickable while an ongoing-call indicator is displayed.
+2. Open a text input; ensure the on-screen keyboard resizes the game area.
+3. Enter fullscreen; swipe down to reveal the transient status bar.
+   Verify the floating Menu button and optional FPS display stay accessible.
+4. Restore toolbar mode; rotate in an auto-orientation game with a cutout,
+   return from a room/share dialog, and check the safe area is recalculated
+   without accumulated padding.
+5. Confirm gameplay, storage and native room functionality remain unchanged.
+
 ## v0.10.0 verification
 
 - Android debug APK compilation and packaging passed with Gradle 8.13,

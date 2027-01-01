@@ -32,7 +32,7 @@ def main():
                 z.extractall(samples/p.stem)
         sources=list((ROOT/"app/src/main/java").rglob("*.java"))+list((ROOT/"tests").glob("*.java"))
         run(javac+["-d",classes,*sources])
-        for name in ["importer.CoreTest","importer.UpgradeTest","compat.CompatibilityTest","importer.PackTest","runtime.NetworkPolicyTest"]:
+        for name in ["importer.CoreTest","importer.UpgradeTest","compat.CompatibilityTest","importer.PackTest","runtime.NetworkPolicyTest","ui.GameSafeAreaTest","lan.SignalEnvelopeTest"]:
             run([java,"-cp",classes,"com.gamerunner."+name],cwd=work)
         for script in sorted((ROOT/"tests").glob("*-test.js")):
             if script.name=="webrtc-browser-test.js": continue  # Optional real Chromium integration test.

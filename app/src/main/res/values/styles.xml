@@ -9,6 +9,11 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
+    <!-- Gameplay toggles immersive mode at runtime; do not start with FLAG_FULLSCREEN. -->
+    <style name="GameplayTheme" parent="AppTheme">
+        <item name="android:windowFullscreen">false</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+    </style>
     <style name="LibraryTheme" parent="AppTheme">
         <item name="android:windowFullscreen">false</item>
         <item name="android:windowSoftInputMode">adjustResize</item>

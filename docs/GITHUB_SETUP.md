@@ -2,7 +2,7 @@
 
 This directory is a source snapshot, not an already-connected Git repository.
 
-## Update an existing repository (recommended for v0.9 → v0.10)
+## Update an existing repository (recommended for v0.10.1 → v0.11.1)
 
 Back up uncommitted work, then extract the ZIP to a separate directory. Copy
 the contents of its UniversalGameRunner folder into your existing repository
@@ -16,7 +16,7 @@ git remote -v
 git add .
 git diff --cached --stat
 git diff --cached --check
-git commit -m "Universal Game Runner v0.10.0 - WebRTC peer-to-peer"
+git commit -m "Universal Game Runner v0.11.1 - Trusted friends preview"
 git push
 ```
 
@@ -40,7 +40,7 @@ git branch -M main
 git add .
 git update-index --chmod=+x gradlew
 git status --short
-git commit -m "Source update for Universal Game Runner v0.10.0"
+git commit -m "Source update for Universal Game Runner v0.11.1"
 ```
 
 Review staged files before committing. No local.properties, debug/release
@@ -65,8 +65,8 @@ remote with work you want to preserve.
 Optional: mark this working snapshot after the first commit:
 
 ```powershell
-git tag -a v0.10.0 -m "WebRTC peer-to-peer"
-git push origin v0.10.0
+git tag -a v0.11.1 -m "Trusted friends preview"
+git push origin v0.11.1
 ```
 
 GitHub's official guide: [Adding locally hosted code](https://docs.github.com/en/migrations/importing-source-code/using-the-command-line-to-import-source-code/adding-locally-hosted-code-to-github).

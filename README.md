@@ -1,12 +1,29 @@
 # Universal Game Runner
 
-**v0.10.0 · Android · offline-first HTML5 game platform**
+**v0.11.1 · Android · offline-first HTML5 game platform**
 
 Run your own HTML and ZIP games on Android, organize them in a native library,
 and play compatible multiplayer games over local Wi-Fi, a trusted online relay, or WebRTC peer-to-peer.
 The project is intended for personal use with friends. Offline and LAN play require no internet service, account, cloud backend or Play Store distribution.
 
-## New in v0.10.0
+## Cloudflare signaling · v0.11.1 preview
+
+[Deploy the included Worker](cloudflare/README.md) once for encrypted Trusted Friends signaling. The Python server remains optional. Set the Android build property `ugrSignalUrl` to prefill your HTTPS origin. No hosted endpoint or credentials are bundled.
+
+## Trusted friends · v0.11.0 preview
+
+Pair once and reconnect in compatible games through Rooms → Trusted friends.
+Both phones approve each session. Requires a reachable HTTPS signaling service.
+See [setup, privacy limits and testing](signal/README.md). The service is included
+as source and has not been deployed. Manual pairing remains available.
+
+## From v0.10.1
+
+- Fix gameplay controls overlapping Android's status/navigation bars, including ongoing-call indicators and display cutouts.
+- Toolbar mode now shows system bars and reserves their safe area; fullscreen still hides them and safely positions floating Menu/FPS controls.
+- No changes to imported game files, SDK methods, storage or multiplayer protocols.
+
+## From v0.10.0
 
 - WebRTC peer-to-peer rooms with manual offer/answer exchange, no permanent UGR signaling or gameplay server.
 - Optional STUN and TURN settings; up to seven guests connect to the host phone.

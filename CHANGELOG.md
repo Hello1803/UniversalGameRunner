@@ -1,3 +1,24 @@
+## Cloudflare signaling · v0.11.1 preview
+
+[Deploy the included Worker](cloudflare/README.md) once for encrypted Trusted Friends signaling. The Python server remains optional. Set the Android build property `ugrSignalUrl` to prefill your HTTPS origin. No hosted endpoint or credentials are bundled.
+
+## Trusted friends · v0.11.0 preview
+
+Pair once and reconnect in compatible games through Rooms → Trusted friends.
+Both phones approve each session. Requires a reachable HTTPS signaling service.
+See [setup, privacy limits and testing](signal/README.md). The service is included
+as source and has not been deployed. Manual pairing remains available.
+
+# v0.10.1 — Gameplay safe-area hotfix
+
+- Respect Android system-bar and display-cutout insets instead of drawing toolbar buttons behind the status bar.
+- Normal gameplay displays status/navigation bars; opt-in fullscreen retains immersive mode.
+- Floating Menu and FPS controls reserve stable insets even when transient bars appear.
+- Account for keyboard resize and caption bars; support landscape rotation without hardcoded status-bar heights.
+- Preserve existing app ID, data, SDK contract, LAN, TLS relay and WebRTC features.
+
+---
+
 # v0.10.0 — WebRTC peer-to-peer
 
 - Added optional WebRTC data-only rooms, using private manual offer/answer signaling.

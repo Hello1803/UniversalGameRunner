@@ -342,7 +342,7 @@ class LibraryActivity : Activity() {
             changes.apply();message("Recently played cleared.")
         },8)
         add(page,tools,18)
-        add(page,text("Game Runner  v0.10.0",15f,U.muted,true),6)
+        add(page,text("Game Runner  v0.11.1",15f,U.muted,true),6)
         add(page,text("HTML / ZIP · Android WebView · LAN & online multiplayer",13f,U.muted))
     }
 

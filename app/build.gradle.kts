@@ -14,8 +14,13 @@ android {
         minSdk = 26
         targetSdk = 36
 
-        versionCode = 12
-        versionName = "0.10.0"
+        val service = providers.gradleProperty("ugrSignalUrl").orElse("").get().trim().trimEnd('/')
+        require(service.isEmpty() || service.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?"))) {
+            "Set ugrSignalUrl to an HTTPS origin without a path"
+        }
+        resValue("string", "friend_service", service)
+        versionCode = 15
+        versionName = "0.11.1"
     }
 
     compileOptions {

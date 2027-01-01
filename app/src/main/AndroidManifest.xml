@@ -32,6 +32,8 @@
             android:theme="@style/AppTheme" />
         <activity
             android:name=".MainActivity"
+            android:theme="@style/GameplayTheme"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 

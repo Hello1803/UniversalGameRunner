@@ -97,7 +97,7 @@ class NativeGameSdk(
 
     private fun capabilities(): JSONObject {
         val cfg = activity.resources.configuration
-        return JSONObject().put("apiVersion", 1).put("runnerVersion", "0.10.0")
+        return JSONObject().put("apiVersion", 1).put("runnerVersion", "0.11.1")
             .put("internetAccess",runtime.internetEnabled).put("onlineMultiplayer",lanEnabled()).put("peerToPeer",lanEnabled()).put("fileExport",true).put("contentPacks",true)
             .put("platform", "android").put("androidApi", Build.VERSION.SDK_INT)
             .put("screenWidthDp", cfg.screenWidthDp).put("screenHeightDp", cfg.screenHeightDp)

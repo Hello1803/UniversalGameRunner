@@ -1,6 +1,6 @@
 # Universal Game Runner — AI Game Development Guide
 
-**Target:** Universal Game Runner **v0.10.0** (Android)
+**Target:** Universal Game Runner **v0.11.1** (Android)
 **Game SDK:** JavaScript API v1  
 **Purpose:** Give this document to a coding AI before asking it to generate a game for the runner. It describes the existing implementation, not a proposed future platform.  
 **Platform scope:** Offline single-player, private LAN, online relay and WebRTC rooms, and user-approved HTTPS/WSS access for imported games/apps. Online relay rooms require a trusted, reachable TLS relay. WebRTC peer-to-peer rooms use manual offer/answer signaling with optional STUN/TURN. No permanent UGR server is needed for direct paths. No accounts, public matchmaking, cloud saves or native controller integration.
@@ -273,12 +273,12 @@ UGR exposes a low-level native bridge for imported games on compatible WebViews.
 
 Native methods are asynchronous except the properties and the LAN methods noted above. Handle rejected promises. Ordinary SDK requests time out after 6 seconds, may be rejected above 40 requests per second, and the helper limits pending requests to 16 and request size to 32,768 UTF-8 bytes. File transfer exceptions are described in §7.1. Treat these as ceilings, not a throughput target.
 
-The actual capability fields in v0.10.0 are:
+The actual capability fields in v0.11.1 are:
 
 ```json
 {
   "apiVersion": 1,
-  "runnerVersion": "0.10.0",
+  "runnerVersion": "0.11.1",
   "platform": "android",
   "androidApi": 33,
   "screenWidthDp": 360,
@@ -690,7 +690,7 @@ Attach this Markdown guide and, if available, the repository's `sdk/gamerunner-s
 
 ```text
 Create an ORIGINAL mobile-first HTML5 game for my Android application,
-Universal Game Runner v0.10.0. Follow AI_GAME_DEVELOPMENT_GUIDE.md exactly.
+Universal Game Runner v0.11.1. Follow AI_GAME_DEVELOPMENT_GUIDE.md exactly.
 
 Game: [describe gameplay, controls, theme, visual style, win/loss conditions].
 Mode: [offline single-player / native LAN, online relay and WebRTC multiplayer / both].
